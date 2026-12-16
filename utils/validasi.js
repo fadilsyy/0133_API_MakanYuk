@@ -39,7 +39,16 @@ const validasiUname = (nilai) => {
 };
 
 const validasiPassword = (nilai, label = 'Password') => {
-  return wajibIsi(nilai, label) || panjangMinimal(nilai, 8, label);
+  const pesan = wajibIsi(nilai, label) || panjangMinimal(nilai, 8, label);
+  if (pesan) {
+    return pesan;
+  }
+
+  if (String(nilai).length > 72) {
+    return `${label} maksimal 72 karakter`;
+  }
+
+  return null;
 };
 
 const validasiNama = (nilai, label = 'Nama') => {
