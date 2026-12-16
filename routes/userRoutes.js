@@ -7,7 +7,9 @@ const {
   ubahAdmin,
   hapusAdmin,
   asisten,
-  instruktur
+  instruktur,
+  informasiSaya,
+  gantiPasswordSaya
 } = require('../controllers/userController');
 
 const router = express.Router();
@@ -32,5 +34,11 @@ router.post('/instruktur', ...aksesPengelola, instruktur.tambah);
 router.put('/instruktur/:uname', ...aksesPengelola, instruktur.ubah);
 router.delete('/instruktur/:uname', ...aksesPengelola, instruktur.hapus);
 router.post('/instruktur/:uname/reset-password', ...aksesPengelola, instruktur.resetPassword);
+
+// Khusus Asisten dan Instruktur
+const aksesPribadi = [autentikasi, izinkanPeran('Asisten', 'Instruktur')];
+
+router.get('/saya', ...aksesPribadi, informasiSaya);
+router.put('/saya/password', ...aksesPribadi, gantiPasswordSaya);
 
 module.exports = router;

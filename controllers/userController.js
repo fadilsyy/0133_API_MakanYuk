@@ -2,8 +2,10 @@ const bcrypt = require('bcryptjs');
 
 const pool = require('../config/db');
 const { sukses, gagal } = require('../utils/respons');
+const { namaHariWIB, tanggalHariIniWIB } = require('../utils/waktu');
 const {
   bersihkanTeks,
+  wajibIsi,
   validasiUname,
   validasiPassword,
   validasiNama,
@@ -489,11 +491,104 @@ const buatHandlerAnggota = (jenis) => {
 const asisten = buatHandlerAnggota('asisten');
 const instruktur = buatHandlerAnggota('instruktur');
 
+const informasiSaya = async (req, res) => {
+  const uname = req.pengguna.uname;
+
+  const [barisProfil] = await pool.query(
+    `SELECT uname, nama, id_tele, 'Asisten' AS jenis FROM asisten WHERE uname = ?
+     UNION ALL
+     SELECT uname, nama, id_tele, 'Instruktur' AS jenis FROM instruktur WHERE uname = ?
+     LIMIT 1`,
+    [uname, uname]
+  );
+
+  if (barisProfil.length === 0) {
+    return gagal(res, 404, 'Akun tidak ditemukan');
+  }
+
+  const profil = barisProfil[0];
+
+  const [barisHari] = await pool.query(
+    `SELECT j.hari
+     FROM penugasan_hari p
+     INNER JOIN jadwal j ON j.id_jadwal = p.id_jadwal
+     WHERE p.uname = ?
+     ORDER BY j.id_jadwal ASC`,
+    [profil.uname]
+  );
+
+  const daftarHari = barisHari.map((item) => item.hari);
+  const hariIni = namaHariWIB();
+  const tanggalHariIni = tanggalHariIniWIB();
+  const berjadwalHariIni = daftarHari.includes(hariIni);
+
+  const [barisAmbil] = await pool.query(
+    `SELECT tanggal
+     FROM pengambilan_harian
+     WHERE uname = ? AND tanggal = ?
+     LIMIT 1`,
+    [profil.uname, tanggalHariIni]
+  );
+
+  return sukses(res, 200, 'Informasi pribadi berhasil diambil', {
+    uname: profil.uname,
+    nama: profil.nama,
+    jenis: profil.jenis,
+    id_tele: profil.id_tele,
+    hari: daftarHari,
+    hari_ini: hariIni,
+    berjadwal_hari_ini: berjadwalHariIni,
+    sudah_mengambil: barisAmbil.length > 0
+  });
+};
+
+const gantiPasswordSaya = async (req, res) => {
+  const uname = req.pengguna.uname;
+  const tubuh = req.body || {};
+  const passwordLama = ambilPassword(tubuh.password_lama);
+  const passwordBaru = ambilPassword(tubuh.password_baru);
+
+  const hasilValidasi = kumpulkanKesalahan({
+    password_lama: wajibIsi(passwordLama, 'Password lama'),
+    password_baru: validasiPassword(passwordBaru, 'Password baru')
+  });
+
+  if (!hasilValidasi.valid) {
+    return gagal(res, 400, 'Data tidak valid', hasilValidasi.kesalahan);
+  }
+
+  const [barisAkun] = await pool.query(
+    'SELECT uname, pass FROM akun WHERE uname = ? LIMIT 1',
+    [uname]
+  );
+
+  if (barisAkun.length === 0) {
+    return gagal(res, 404, 'Akun tidak ditemukan');
+  }
+
+  const cocok = await bcrypt.compare(passwordLama, barisAkun[0].pass);
+  if (!cocok) {
+    return gagal(res, 400, 'Data tidak valid', {
+      password_lama: 'Password lama salah'
+    });
+  }
+
+  const hashBaru = await bcrypt.hash(passwordBaru, 10);
+  await pool.query('UPDATE akun SET pass = ? WHERE uname = ?', [
+    hashBaru,
+    barisAkun[0].uname
+  ]);
+
+  return sukses(res, 200, 'Password berhasil diubah');
+};
+
 module.exports = {
   daftarAdmin,
   tambahAdmin,
   ubahAdmin,
   hapusAdmin,
   asisten,
-  instruktur
+  instruktur,
+  informasiSaya,
+  gantiPasswordSaya
 };
