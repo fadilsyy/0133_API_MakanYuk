@@ -28,13 +28,14 @@ CREATE TABLE IF NOT EXISTS akun (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS admin (
-  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
+  uname VARCHAR(15) NOT NULL,
   nama_admin VARCHAR(50) NOT NULL,
   no_tlpn VARCHAR(15) NOT NULL,
   alamat VARCHAR(255) NOT NULL,
   peran ENUM('Super Admin', 'Admin') NOT NULL,
   PRIMARY KEY (uname),
   UNIQUE KEY uq_admin_no_tlpn (no_tlpn),
+  CONSTRAINT fk_admin_akun FOREIGN KEY (uname) REFERENCES akun(uname),
   CONSTRAINT chk_admin_uname CHECK (
     uname = TRIM(uname)
     AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
@@ -62,13 +63,14 @@ CREATE TABLE IF NOT EXISTS admin (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS asisten (
-  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
+  uname VARCHAR(15) NOT NULL,
   nama VARCHAR(50) NOT NULL,
   id_tele VARCHAR(20) NOT NULL,
   peran ENUM('Asisten Dosen', 'Instruktur') NOT NULL,
   status ENUM('Aktif', 'Nonaktif') NOT NULL DEFAULT 'Aktif',
   PRIMARY KEY (uname),
   UNIQUE KEY uq_asisten_id_tele (id_tele),
+  CONSTRAINT fk_asisten_akun FOREIGN KEY (uname) REFERENCES akun(uname),
   CONSTRAINT chk_asisten_uname CHECK (
     uname = TRIM(uname)
     AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
@@ -123,17 +125,18 @@ CREATE TABLE IF NOT EXISTS asisten (
 -- ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS penugasan_hari (
-  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES asisten(uname),
+  uname VARCHAR(15) NOT NULL,
   hari ENUM('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') NOT NULL,
   semester ENUM('Ganjil', 'Genap') NOT NULL,
   tahun_ajaran VARCHAR(9) NOT NULL,
   penugasan_id char(6) NOT NULL Primary Key,
   UNIQUE KEY uq_penugasan_uname_hari_semester_tahun (uname, hari, semester, tahun_ajaran),
+  CONSTRAINT fk_penugasan_asisten FOREIGN KEY (uname) REFERENCES asisten(uname),
   CONSTRAINT chk_penugasan_semester CHECK (semester IN ('Ganjil', 'Genap')),
   CONSTRAINT chk_penugasan_id CHECK (
     penugasan_id = TRIM(penugasan_id)
     AND CHAR_LENGTH(penugasan_id) = 6
-    AND penugasan_id LIKE 'PH-[0-9][0-9][0-9]'
+    AND penugasan_id REGEXP '^PH-[0-9]{3}$'
   ),
   CONSTRAINT chk_penugasan_uname CHECK (
     uname = TRIM(uname)
@@ -145,19 +148,20 @@ CREATE TABLE IF NOT EXISTS penugasan_hari (
   CONSTRAINT chk_penugasan_tahun_ajaran CHECK (
     tahun_ajaran = TRIM(tahun_ajaran)
     AND tahun_ajaran REGEXP '^[0-9]{4}/[0-9]{4}$'
-    AND SUBSTRING(tahun_ajaran, 1, 4) + 1 = SUBSTRING(tahun_ajaran, 6, 4)
+    AND CAST(SUBSTRING(tahun_ajaran, 1, 4) AS UNSIGNED) + 1 = CAST(SUBSTRING(tahun_ajaran, 6, 4) AS UNSIGNED)
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS pengambilan_harian (
-  penugasan_id char(6) NOT NULL FOREIGN KEY REFERENCES penugasan_hari(penugasan_id),
+  penugasan_id char(6) NOT NULL,
   tanggal DATE NOT NULL,
   PRIMARY KEY (penugasan_id, tanggal),
   INDEX idx_pengambilan_harian_tanggal (tanggal),
+  CONSTRAINT fk_pengambilan_penugasan FOREIGN KEY (penugasan_id) REFERENCES penugasan_hari(penugasan_id),
   CONSTRAINT chk_pengambilan_penugasan_id CHECK (
     penugasan_id = TRIM(penugasan_id)
     AND CHAR_LENGTH(penugasan_id) = 6
-    AND penugasan_id LIKE 'PH-[0-9][0-9][0-9]'
+    AND penugasan_id REGEXP '^PH-[0-9]{3}$'
   ),
   CONSTRAINT chk_pengambilan_tanggal CHECK (
     tanggal BETWEEN '2024-01-01' AND '2100-12-31'
@@ -165,10 +169,11 @@ CREATE TABLE IF NOT EXISTS pengambilan_harian (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS perangkat (
-  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
+  uname VARCHAR(15) NOT NULL,
   fcm_token VARCHAR(255) NOT NULL,
   PRIMARY KEY (fcm_token),
   INDEX idx_perangkat_uname (uname),
+  CONSTRAINT fk_perangkat_akun FOREIGN KEY (uname) REFERENCES akun(uname),
   CONSTRAINT chk_perangkat_uname CHECK (
     uname = TRIM(uname)
     AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
@@ -184,12 +189,13 @@ CREATE TABLE IF NOT EXISTS perangkat (
 
 CREATE TABLE IF NOT EXISTS log_broadcast (
   id_log INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
+  uname VARCHAR(15) NOT NULL,
   waktu_kirim DATETIME NOT NULL,
   keterangan VARCHAR(255) NULL,
   PRIMARY KEY (id_log),
   INDEX idx_log_broadcast_waktu_kirim (waktu_kirim),
   INDEX idx_log_broadcast_uname (uname),
+  CONSTRAINT fk_log_broadcast_akun FOREIGN KEY (uname) REFERENCES akun(uname),
   CONSTRAINT chk_log_uname CHECK (
     uname = TRIM(uname)
     AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
@@ -305,66 +311,62 @@ BEGIN
   END IF;
 END$$
 
-DROP TRIGGER IF EXISTS trg_instruktur_bi_keamanan$$
-CREATE TRIGGER trg_instruktur_bi_keamanan
-BEFORE INSERT ON instruktur
-FOR EACH ROW
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname instruktur harus terdaftar di tabel akun';
-  END IF;
-  -- IF EXISTS (SELECT 1 FROM admin WHERE uname = NEW.uname)
-  --    OR EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
-  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Admin atau Asisten';
-  -- END IF;
-END$$
+-- DROP TRIGGER IF EXISTS trg_instruktur_bi_keamanan$$
+-- CREATE TRIGGER trg_instruktur_bi_keamanan
+-- BEFORE INSERT ON instruktur
+-- FOR EACH ROW
+-- BEGIN
+--   IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
+--     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname instruktur harus terdaftar di tabel akun';
+--   END IF;
+--   -- IF EXISTS (SELECT 1 FROM admin WHERE uname = NEW.uname)
+--   --    OR EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
+--   --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Admin atau Asisten';
+--   -- END IF;
+-- END$$
 
-DROP TRIGGER IF EXISTS trg_instruktur_bu_keamanan$$
-CREATE TRIGGER trg_instruktur_bu_keamanan
-BEFORE UPDATE ON instruktur
-FOR EACH ROW
-BEGIN
-  IF NEW.uname <> OLD.uname THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname pada instruktur tidak boleh diubah';
-  END IF;
-END$$
+-- DROP TRIGGER IF EXISTS trg_instruktur_bu_keamanan$$
+-- CREATE TRIGGER trg_instruktur_bu_keamanan
+-- BEFORE UPDATE ON instruktur
+-- FOR EACH ROW
+-- BEGIN
+--   IF NEW.uname <> OLD.uname THEN
+--     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname pada instruktur tidak boleh diubah';
+--   END IF;
+-- END$$
 
-DROP TRIGGER IF EXISTS trg_jadwal_bi_keamanan$$
-CREATE TRIGGER trg_jadwal_bi_keamanan
-BEFORE INSERT ON jadwal
-FOR EACH ROW
-BEGIN
-  DECLARE jumlah_jadwal INT DEFAULT 0;
-  IF NEW.id_jadwal <> 0 AND (NEW.id_jadwal < 1 OR NEW.id_jadwal > 6) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_jadwal harus bernilai antara 1 sampai 6';
-  END IF;
-  SELECT COUNT(*) INTO jumlah_jadwal FROM jadwal;
-  IF jumlah_jadwal >= 6 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tabel jadwal maksimal berisi 6 hari (Senin sampai Sabtu)';
-  END IF;
-END$$
+-- DROP TRIGGER IF EXISTS trg_jadwal_bi_keamanan$$
+-- CREATE TRIGGER trg_jadwal_bi_keamanan
+-- BEFORE INSERT ON jadwal
+-- FOR EACH ROW
+-- BEGIN
+--   DECLARE jumlah_jadwal INT DEFAULT 0;
+--   IF NEW.id_jadwal <> 0 AND (NEW.id_jadwal < 1 OR NEW.id_jadwal > 6) THEN
+--     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_jadwal harus bernilai antara 1 sampai 6';
+--   END IF;
+--   SELECT COUNT(*) INTO jumlah_jadwal FROM jadwal;
+--   IF jumlah_jadwal >= 6 THEN
+--     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tabel jadwal maksimal berisi 6 hari (Senin sampai Sabtu)';
+--   END IF;
+-- END$$
 
-DROP TRIGGER IF EXISTS trg_jadwal_bu_keamanan$$
-CREATE TRIGGER trg_jadwal_bu_keamanan
-BEFORE UPDATE ON jadwal
-FOR EACH ROW
-BEGIN
-  IF NEW.id_jadwal < 1 OR NEW.id_jadwal > 6 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_jadwal harus bernilai antara 1 sampai 6';
-  END IF;
-END$$
+-- DROP TRIGGER IF EXISTS trg_jadwal_bu_keamanan$$
+-- CREATE TRIGGER trg_jadwal_bu_keamanan
+-- BEFORE UPDATE ON jadwal
+-- FOR EACH ROW
+-- BEGIN
+--   IF NEW.id_jadwal < 1 OR NEW.id_jadwal > 6 THEN
+--     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_jadwal harus bernilai antara 1 sampai 6';
+--   END IF;
+-- END$$
 
 DROP TRIGGER IF EXISTS trg_penugasan_bi_keamanan$$
 CREATE TRIGGER trg_penugasan_bi_keamanan
 BEFORE INSERT ON penugasan_hari
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
-     AND NOT EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
+  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penugasan hanya untuk Asisten atau Instruktur terdaftar';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM jadwal WHERE id_jadwal = NEW.id_jadwal) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_jadwal tidak ditemukan di tabel jadwal';
   END IF;
 END$$
 
@@ -373,12 +375,8 @@ CREATE TRIGGER trg_penugasan_bu_keamanan
 BEFORE UPDATE ON penugasan_hari
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
-     AND NOT EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
+  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penugasan hanya untuk Asisten atau Instruktur terdaftar';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM jadwal WHERE id_jadwal = NEW.id_jadwal) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'id_jadwal tidak ditemukan di tabel jadwal';
   END IF;
 END$$
 
@@ -387,9 +385,8 @@ CREATE TRIGGER trg_pengambilan_bi_keamanan
 BEFORE INSERT ON pengambilan_harian
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
-     AND NOT EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengambilan harian hanya untuk Asisten atau Instruktur terdaftar';
+  IF NOT EXISTS (SELECT 1 FROM penugasan_hari WHERE penugasan_id = NEW.penugasan_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'penugasan_id tidak ditemukan di tabel penugasan_hari';
   END IF;
 END$$
 
@@ -398,9 +395,8 @@ CREATE TRIGGER trg_pengambilan_bu_keamanan
 BEFORE UPDATE ON pengambilan_harian
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
-     AND NOT EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengambilan harian hanya untuk Asisten atau Instruktur terdaftar';
+  IF NOT EXISTS (SELECT 1 FROM penugasan_hari WHERE penugasan_id = NEW.penugasan_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'penugasan_id tidak ditemukan di tabel penugasan_hari';
   END IF;
 END$$
 
@@ -429,8 +425,7 @@ CREATE TRIGGER trg_log_bi_keamanan
 BEFORE INSERT ON log_broadcast
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
-     AND NOT EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
+  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penerima log broadcast harus Asisten atau Instruktur terdaftar';
   END IF;
 END$$
@@ -493,12 +488,13 @@ BEGIN
     RETURN v_peran;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM asisten WHERE uname = p_uname) THEN
-    RETURN 'Asisten';
-  END IF;
+  SELECT CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci INTO v_peran
+  FROM asisten
+  WHERE uname = p_uname
+  LIMIT 1;
 
-  IF EXISTS (SELECT 1 FROM instruktur WHERE uname = p_uname) THEN
-    RETURN 'Instruktur';
+  IF v_peran IS NOT NULL THEN
+    RETURN v_peran;
   END IF;
 
   RETURN NULL;
@@ -512,9 +508,8 @@ BEGIN
   IF EXISTS (
     SELECT 1
     FROM penugasan_hari ph
-    JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
     WHERE ph.uname = p_uname
-      AND j.hari = p_hari
+      AND ph.hari = p_hari
   ) THEN
     RETURN 1;
   END IF;
@@ -529,9 +524,10 @@ READS SQL DATA
 BEGIN
   IF EXISTS (
     SELECT 1
-    FROM pengambilan_harian
-    WHERE uname = p_uname
-      AND tanggal = p_tanggal
+    FROM pengambilan_harian pg
+    JOIN penugasan_hari ph ON ph.penugasan_id = pg.penugasan_id
+    WHERE ph.uname = p_uname
+      AND pg.tanggal = p_tanggal
   ) THEN
     RETURN 1;
   END IF;
@@ -564,21 +560,15 @@ SELECT
   CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
   CONVERT(nama USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
   CONVERT(id_tele USING utf8mb4) COLLATE utf8mb4_unicode_ci AS id_tele,
-  CONVERT('Asisten' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS jenis
-FROM asisten
-UNION ALL
-SELECT
-  CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
-  CONVERT(nama USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
-  CONVERT(id_tele USING utf8mb4) COLLATE utf8mb4_unicode_ci AS id_tele,
-  CONVERT('Instruktur' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS jenis
-FROM instruktur
-UNION ALL
-SELECT
-  CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
-  CONVERT(nama_admin USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
-  CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci AS peran
-FROM admin;
+  CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci AS jenis,
+  CONVERT(status USING utf8mb4) COLLATE utf8mb4_unicode_ci AS status
+FROM asisten;
+-- UNION ALL
+-- SELECT
+--   CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
+--   CONVERT(nama_admin USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
+--   CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci AS peran
+-- FROM admin;
 
 -- CREATE OR REPLACE VIEW v_profil_pengguna AS
 
@@ -591,26 +581,28 @@ FROM admin;
 
 CREATE OR REPLACE VIEW v_jadwal_mengajar AS
 SELECT
+  ph.penugasan_id,
   ph.uname,
   p.nama,
   p.jenis,
-  j.id_jadwal,
-  j.hari
+  ph.hari,
+  ph.semester,
+  ph.tahun_ajaran
 FROM penugasan_hari ph
-JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
 JOIN v_penerima p ON p.uname = ph.uname;
 
 CREATE OR REPLACE VIEW v_jumlah_makan_per_hari AS
 SELECT
-  j.id_jadwal,
-  j.hari,
-  CAST(COUNT(ph.uname) AS UNSIGNED) AS jumlah_makan_siang
-FROM jadwal j
-LEFT JOIN penugasan_hari ph ON ph.id_jadwal = j.id_jadwal
-GROUP BY j.id_jadwal, j.hari;
+  hari,
+  semester,
+  tahun_ajaran,
+  CAST(COUNT(DISTINCT uname) AS UNSIGNED) AS jumlah_makan_siang
+FROM penugasan_hari
+GROUP BY hari, semester, tahun_ajaran;
 
 CREATE OR REPLACE VIEW v_target_broadcast_hari_ini AS
 SELECT
+  jm.penugasan_id,
   jm.uname,
   jm.nama,
   jm.jenis,
@@ -618,12 +610,12 @@ SELECT
   pr.fcm_token
 FROM v_jadwal_mengajar jm
 LEFT JOIN pengambilan_harian pg
-  ON pg.uname = jm.uname
+  ON pg.penugasan_id = jm.penugasan_id
  AND pg.tanggal = CAST(fn_waktu_wib() AS DATE)
 LEFT JOIN perangkat pr
   ON pr.uname = jm.uname
-WHERE jm.hari = fn_nama_hari_wib(CAST(fn_waktu_wib() AS DATE))
-  AND pg.uname IS NULL;
+WHERE jm.hari = (fn_nama_hari_wib(CAST(fn_waktu_wib() AS DATE)) COLLATE utf8mb4_unicode_ci)
+  AND pg.penugasan_id IS NULL;
 
 CREATE OR REPLACE VIEW v_log_broadcast_detail AS
 SELECT
@@ -685,8 +677,8 @@ BEGIN
     RESIGNAL;
   END;
 
-  IF p_jenis NOT IN ('Asisten', 'Instruktur') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jenis harus bernilai Asisten atau Instruktur';
+  IF p_jenis NOT IN ('Asisten Dosen', 'Instruktur') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jenis harus bernilai Asisten Dosen atau Instruktur';
   END IF;
 
   START TRANSACTION;
@@ -694,13 +686,8 @@ BEGIN
   INSERT INTO akun (uname, pass)
   VALUES (p_uname, p_pass_hash);
 
-  IF p_jenis = 'Asisten' THEN
-    INSERT INTO asisten (uname, nama, id_tele)
-    VALUES (p_uname, p_nama, p_id_tele);
-  ELSE
-    INSERT INTO instruktur (uname, nama, id_tele)
-    VALUES (p_uname, p_nama, p_id_tele);
-  END IF;
+  INSERT INTO asisten (uname, nama, id_tele, peran, status)
+  VALUES (p_uname, p_nama, p_id_tele, p_jenis, 'Aktif');
 
   COMMIT;
 END$$
@@ -723,6 +710,7 @@ BEGIN
   START TRANSACTION;
 
   DELETE FROM perangkat WHERE uname = p_uname;
+  DELETE FROM log_broadcast WHERE uname = p_uname;
   DELETE FROM admin WHERE uname = p_uname;
   DELETE FROM akun WHERE uname = p_uname;
 
@@ -736,24 +724,34 @@ CREATE PROCEDURE sp_hapus_akun_penerima(
   IN p_uname VARCHAR(15)
 )
 BEGIN
+  DECLARE v_jumlah_semester INT DEFAULT 0;
+
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     ROLLBACK;
     RESIGNAL;
   END;
 
-  IF fn_peran_akun(p_uname) NOT IN ('Asisten', 'Instruktur') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data Asisten atau Instruktur tidak ditemukan';
+  IF fn_peran_akun(p_uname) NOT IN ('Asisten Dosen', 'Instruktur') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data Asisten Dosen atau Instruktur tidak ditemukan';
+  END IF;
+
+  SELECT COUNT(DISTINCT CONCAT(semester, '-', tahun_ajaran)) INTO v_jumlah_semester
+  FROM penugasan_hari
+  WHERE uname = p_uname;
+
+  IF v_jumlah_semester >= 2 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data penerima sudah memiliki riwayat 2 semester atau lebih dan tidak dapat dihapus';
   END IF;
 
   START TRANSACTION;
 
+  DELETE FROM pengambilan_harian
+  WHERE penugasan_id IN (SELECT penugasan_id FROM penugasan_hari WHERE uname = p_uname);
   DELETE FROM penugasan_hari WHERE uname = p_uname;
-  DELETE FROM pengambilan_harian WHERE uname = p_uname;
   DELETE FROM perangkat WHERE uname = p_uname;
   DELETE FROM log_broadcast WHERE uname = p_uname;
   DELETE FROM asisten WHERE uname = p_uname;
-  DELETE FROM instruktur WHERE uname = p_uname;
   DELETE FROM akun WHERE uname = p_uname;
 
   COMMIT;
@@ -763,8 +761,10 @@ END$$
 DROP PROCEDURE IF EXISTS sp_ubah_jadwal_mengajar$$
 CREATE PROCEDURE sp_ubah_jadwal_mengajar(
   IN p_uname VARCHAR(15),
-  IN p_id_jadwal_lama INT UNSIGNED,
-  IN p_id_jadwal_baru INT UNSIGNED
+  IN p_hari_lama VARCHAR(6),
+  IN p_hari_baru VARCHAR(6),
+  IN p_semester VARCHAR(6),
+  IN p_tahun_ajaran VARCHAR(9)
 )
 BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -777,21 +777,30 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1 FROM penugasan_hari
-    WHERE uname = p_uname AND id_jadwal = CAST(p_id_jadwal_lama AS UNSIGNED)
+    WHERE uname = p_uname
+      AND hari = p_hari_lama
+      AND semester = p_semester
+      AND tahun_ajaran = p_tahun_ajaran
   ) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal mengajar lama tidak ditemukan';
   END IF;
 
   IF EXISTS (
     SELECT 1 FROM penugasan_hari
-    WHERE uname = p_uname AND id_jadwal = CAST(p_id_jadwal_baru AS UNSIGNED)
+    WHERE uname = p_uname
+      AND hari = p_hari_baru
+      AND semester = p_semester
+      AND tahun_ajaran = p_tahun_ajaran
   ) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hari mengajar baru sudah terdaftar untuk pengguna ini';
   END IF;
 
   UPDATE penugasan_hari
-  SET id_jadwal = CAST(p_id_jadwal_baru AS UNSIGNED)
-  WHERE uname = p_uname AND id_jadwal = CAST(p_id_jadwal_lama AS UNSIGNED);
+  SET hari = p_hari_baru
+  WHERE uname = p_uname
+    AND hari = p_hari_lama
+    AND semester = p_semester
+    AND tahun_ajaran = p_tahun_ajaran;
 
   COMMIT;
 END$$
@@ -804,6 +813,7 @@ BEGIN
   DECLARE v_tgl_wib DATE;
   DECLARE v_hari_wib VARCHAR(6);
   DECLARE v_ada_akun INT DEFAULT 0;
+  DECLARE v_penugasan_id CHAR(6) DEFAULT NULL;
 
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
@@ -822,8 +832,8 @@ BEGIN
   WHERE uname = p_uname
   FOR UPDATE;
 
-  IF v_ada_akun = 0 OR fn_peran_akun(p_uname) NOT IN ('Asisten', 'Instruktur') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun bukan Asisten atau Instruktur terdaftar';
+  IF v_ada_akun = 0 OR fn_peran_akun(p_uname) NOT IN ('Asisten Dosen', 'Instruktur') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun bukan Asisten Dosen atau Instruktur terdaftar';
   END IF;
 
   IF v_hari_wib = 'Minggu' OR fn_punya_jadwal_hari(p_uname, v_hari_wib) = 0 THEN
@@ -834,8 +844,15 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Anda sudah mengambil makan siang hari ini';
   END IF;
 
-  INSERT INTO pengambilan_harian (uname, tanggal)
-  VALUES (p_uname, v_tgl_wib);
+  SELECT penugasan_id INTO v_penugasan_id
+  FROM penugasan_hari
+  WHERE uname = p_uname
+    AND hari = v_hari_wib
+  ORDER BY tahun_ajaran DESC, semester DESC
+  LIMIT 1;
+
+  INSERT INTO pengambilan_harian (penugasan_id, tanggal)
+  VALUES (v_penugasan_id, v_tgl_wib);
 
   COMMIT;
 
@@ -857,9 +874,8 @@ BEGIN
   WITH jadwal_pengguna AS (
     SELECT
       ph.uname,
-      GROUP_CONCAT(j.hari ORDER BY j.id_jadwal ASC SEPARATOR ', ') AS hari_mengajar
+      GROUP_CONCAT(DISTINCT ph.hari ORDER BY FIELD(ph.hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC SEPARATOR ', ') AS hari_mengajar
     FROM penugasan_hari ph
-    JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
     WHERE ph.uname = p_uname
     GROUP BY ph.uname
   )
@@ -888,7 +904,7 @@ BEGIN
 
   SELECT COALESCE(MAX(jumlah_makan_siang), 0) INTO v_total_jatah
   FROM v_jumlah_makan_per_hari
-  WHERE hari = v_hari_wib;
+  WHERE hari = (v_hari_wib COLLATE utf8mb4_unicode_ci);
 
   WITH target_unik AS (
     SELECT
@@ -899,12 +915,12 @@ BEGIN
       CAST(COUNT(pr.fcm_token) AS UNSIGNED) AS jumlah_perangkat
     FROM v_jadwal_mengajar jm
     LEFT JOIN pengambilan_harian pg
-      ON pg.uname = jm.uname
+      ON pg.penugasan_id = jm.penugasan_id
      AND pg.tanggal = v_tgl_wib
     LEFT JOIN perangkat pr
       ON pr.uname = jm.uname
-    WHERE jm.hari = v_hari_wib
-      AND pg.uname IS NULL
+    WHERE jm.hari = (v_hari_wib COLLATE utf8mb4_unicode_ci)
+      AND pg.penugasan_id IS NULL
     GROUP BY jm.uname, jm.nama, jm.jenis, jm.hari
   )
   SELECT
@@ -949,40 +965,50 @@ BEGIN
       CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
     FROM hasil_admin
     ORDER BY nama_admin ASC;
-  ELSEIF p_peran = 'Asisten' THEN
+  ELSEIF p_peran IN ('Asisten', 'Asisten Dosen') THEN
     WITH hasil_asisten AS (
-      SELECT uname, nama, id_tele
+      SELECT uname, nama, id_tele, peran, status
       FROM asisten
-      WHERE v_kunci IS NULL
-         OR nama LIKE CONCAT('%', v_kunci, '%')
-         OR uname LIKE CONCAT('%', v_kunci, '%')
-         OR id_tele LIKE CONCAT('%', v_kunci, '%')
+      WHERE peran = 'Asisten Dosen'
+        AND (
+          v_kunci IS NULL
+          OR nama LIKE CONCAT('%', v_kunci, '%')
+          OR uname LIKE CONCAT('%', v_kunci, '%')
+          OR id_tele LIKE CONCAT('%', v_kunci, '%')
+        )
     )
     SELECT
       uname,
       nama,
       id_tele,
+      peran,
+      status,
       CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
     FROM hasil_asisten
     ORDER BY nama ASC;
   ELSEIF p_peran = 'Instruktur' THEN
     WITH hasil_instruktur AS (
-      SELECT uname, nama, id_tele
-      FROM instruktur
-      WHERE v_kunci IS NULL
-         OR nama LIKE CONCAT('%', v_kunci, '%')
-         OR uname LIKE CONCAT('%', v_kunci, '%')
-         OR id_tele LIKE CONCAT('%', v_kunci, '%')
+      SELECT uname, nama, id_tele, peran, status
+      FROM asisten
+      WHERE peran = 'Instruktur'
+        AND (
+          v_kunci IS NULL
+          OR nama LIKE CONCAT('%', v_kunci, '%')
+          OR uname LIKE CONCAT('%', v_kunci, '%')
+          OR id_tele LIKE CONCAT('%', v_kunci, '%')
+        )
     )
     SELECT
       uname,
       nama,
       id_tele,
+      peran,
+      status,
       CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
     FROM hasil_instruktur
     ORDER BY nama ASC;
   ELSE
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Parameter peran harus Admin, Asisten, atau Instruktur';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Parameter peran harus Admin, Asisten Dosen, atau Instruktur';
   END IF;
 END$$
 
@@ -1135,14 +1161,14 @@ BEGIN
 
   START TRANSACTION;
 
-  -- 1. Master 6 Hari Jadwal (Senin s.d. Sabtu)
-  INSERT IGNORE INTO jadwal (id_jadwal, hari) VALUES
-    (1, 'Senin'),
-    (2, 'Selasa'),
-    (3, 'Rabu'),
-    (4, 'Kamis'),
-    (5, 'Jumat'),
-    (6, 'Sabtu');
+  -- 1. Master 6 Hari Jadwal (dinonaktifkan; hari disimpan langsung di penugasan_hari)
+  -- INSERT IGNORE INTO jadwal (id_jadwal, hari) VALUES
+  --   (1, 'Senin'),
+  --   (2, 'Selasa'),
+  --   (3, 'Rabu'),
+  --   (4, 'Kamis'),
+  --   (5, 'Jumat'),
+  --   (6, 'Sabtu');
 
   -- 2. Akun untuk 3 Admin, 15 Asisten, dan 5 Instruktur (23 akun)
   INSERT IGNORE INTO akun (uname, pass) VALUES
@@ -1179,56 +1205,80 @@ BEGIN
     ('adm.ratna', 'Ratna Sari Dewi', '081227100102', 'Jl. Ringroad Barat No. 45, Gamping, Sleman', 'Admin'),
     ('adm.taufik', 'Taufik Hidayatullah', '081227100103', 'Jl. Wates KM 5, Ambarketawang, Sleman', 'Admin');
 
-  -- 4. Profil 15 Asisten Praktikum
-  INSERT IGNORE INTO asisten (uname, nama, id_tele) VALUES
-    ('rizky.pratama', 'Rizky Pratama', '@rizky_pratama'),
-    ('nadia.putri', 'Nadia Putri Utami', '@nadia_putri'),
-    ('fajar.nugroho', 'Fajar Nugroho', '@fajar_nugroho'),
-    ('siti.rahma', 'Siti Rahmawati', '@siti_rahmawati'),
-    ('dimas.saputra', 'Dimas Adi Saputra', '@dimas_saputra'),
-    ('aulia.azzahra', 'Aulia Azzahra', '@aulia_azzahra'),
-    ('bagas.wijaya', 'Bagas Dwi Wijaya', '@bagas_wijaya'),
-    ('intan.permata', 'Intan Permata Sari', '@intan_permata'),
-    ('rehan.hidayat', 'Rehan Nur Hidayat', '@rehan_hidayat'),
-    ('salma.hanifah', 'Salma Nur Hanifah', '@salma_hanifah'),
-    ('ilham.maulana', 'Ilham Maulana', '@ilham_maulana'),
-    ('dewi.lestari', 'Dewi Lestari', '@dewi_lestari'),
-    ('farhan.akbar', 'Farhan Akbar', '@farhan_akbar'),
-    ('tiara.kusuma', 'Tiara Kusuma Wardani', '@tiara_kusuma'),
-    ('yusuf.hakim', 'Yusuf Abdul Hakim', '@yusuf_hakim');
+  -- 4. Profil 15 Asisten Dosen & 5 Instruktur Laboratorium
+  INSERT IGNORE INTO asisten (uname, nama, id_tele, peran, status) VALUES
+    ('rizky.pratama', 'Rizky Pratama', '@rizky_pratama', 'Asisten Dosen', 'Aktif'),
+    ('nadia.putri', 'Nadia Putri Utami', '@nadia_putri', 'Asisten Dosen', 'Aktif'),
+    ('fajar.nugroho', 'Fajar Nugroho', '@fajar_nugroho', 'Asisten Dosen', 'Aktif'),
+    ('siti.rahma', 'Siti Rahmawati', '@siti_rahmawati', 'Asisten Dosen', 'Aktif'),
+    ('dimas.saputra', 'Dimas Adi Saputra', '@dimas_saputra', 'Asisten Dosen', 'Aktif'),
+    ('aulia.azzahra', 'Aulia Azzahra', '@aulia_azzahra', 'Asisten Dosen', 'Aktif'),
+    ('bagas.wijaya', 'Bagas Dwi Wijaya', '@bagas_wijaya', 'Asisten Dosen', 'Aktif'),
+    ('intan.permata', 'Intan Permata Sari', '@intan_permata', 'Asisten Dosen', 'Aktif'),
+    ('rehan.hidayat', 'Rehan Nur Hidayat', '@rehan_hidayat', 'Asisten Dosen', 'Aktif'),
+    ('salma.hanifah', 'Salma Nur Hanifah', '@salma_hanifah', 'Asisten Dosen', 'Aktif'),
+    ('ilham.maulana', 'Ilham Maulana', '@ilham_maulana', 'Asisten Dosen', 'Aktif'),
+    ('dewi.lestari', 'Dewi Lestari', '@dewi_lestari', 'Asisten Dosen', 'Aktif'),
+    ('farhan.akbar', 'Farhan Akbar', '@farhan_akbar', 'Asisten Dosen', 'Aktif'),
+    ('tiara.kusuma', 'Tiara Kusuma Wardani', '@tiara_kusuma', 'Asisten Dosen', 'Aktif'),
+    ('yusuf.hakim', 'Yusuf Abdul Hakim', '@yusuf_hakim', 'Asisten Dosen', 'Aktif'),
+    ('ins.budi', 'Budi Santoso', '@budi_santoso_lab', 'Instruktur', 'Aktif'),
+    ('ins.rina', 'Rina Oktaviani', '@rina_oktaviani', 'Instruktur', 'Aktif'),
+    ('ins.agus', 'Agus Setiawan', '@agus_setiawan_lab', 'Instruktur', 'Aktif'),
+    ('ins.maya', 'Maya Puspitasari', '@maya_puspita', 'Instruktur', 'Aktif'),
+    ('ins.hendra', 'Hendra Wijaya', '@hendra_wijaya_lab', 'Instruktur', 'Aktif');
 
-  -- 5. Profil 5 Instruktur Laboratorium
-  INSERT IGNORE INTO instruktur (uname, nama, id_tele) VALUES
-    ('ins.budi', 'Budi Santoso', '@budi_santoso_lab'),
-    ('ins.rina', 'Rina Oktaviani', '@rina_oktaviani'),
-    ('ins.agus', 'Agus Setiawan', '@agus_setiawan_lab'),
-    ('ins.maya', 'Maya Puspitasari', '@maya_puspita'),
-    ('ins.hendra', 'Hendra Wijaya', '@hendra_wijaya_lab');
-
-  -- 6. Penugasan Hari Mengajar (Senin=1 s.d. Sabtu=6)
-  INSERT IGNORE INTO penugasan_hari (uname, id_jadwal) VALUES
-    -- Asisten
-    ('rizky.pratama', 1), ('rizky.pratama', 3), ('rizky.pratama', 5),
-    ('nadia.putri', 1), ('nadia.putri', 4),
-    ('fajar.nugroho', 2), ('fajar.nugroho', 4), ('fajar.nugroho', 6),
-    ('siti.rahma', 1), ('siti.rahma', 2),
-    ('dimas.saputra', 2), ('dimas.saputra', 5),
-    ('aulia.azzahra', 3), ('aulia.azzahra', 5),
-    ('bagas.wijaya', 3), ('bagas.wijaya', 6),
-    ('intan.permata', 1), ('intan.permata', 4), ('intan.permata', 6),
-    ('rehan.hidayat', 2), ('rehan.hidayat', 3),
-    ('salma.hanifah', 4), ('salma.hanifah', 5),
-    ('ilham.maulana', 1), ('ilham.maulana', 5),
-    ('dewi.lestari', 2), ('dewi.lestari', 6),
-    ('farhan.akbar', 3), ('farhan.akbar', 4),
-    ('tiara.kusuma', 4), ('tiara.kusuma', 6),
-    ('yusuf.hakim', 1), ('yusuf.hakim', 2), ('yusuf.hakim', 5),
+  -- 5. Penugasan Hari Mengajar (Senin s.d. Sabtu)
+  INSERT IGNORE INTO penugasan_hari (penugasan_id, uname, hari, semester, tahun_ajaran) VALUES
+    -- Asisten Dosen
+    ('PH-001', 'rizky.pratama', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-002', 'rizky.pratama', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-003', 'rizky.pratama', 'Jumat', 'Ganjil', '2026/2027'),
+    ('PH-004', 'nadia.putri', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-005', 'nadia.putri', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-006', 'fajar.nugroho', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-007', 'fajar.nugroho', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-008', 'fajar.nugroho', 'Sabtu', 'Ganjil', '2026/2027'),
+    ('PH-009', 'siti.rahma', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-010', 'siti.rahma', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-011', 'dimas.saputra', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-012', 'dimas.saputra', 'Jumat', 'Ganjil', '2026/2027'),
+    ('PH-013', 'aulia.azzahra', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-014', 'aulia.azzahra', 'Jumat', 'Ganjil', '2026/2027'),
+    ('PH-015', 'bagas.wijaya', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-016', 'bagas.wijaya', 'Sabtu', 'Ganjil', '2026/2027'),
+    ('PH-017', 'intan.permata', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-018', 'intan.permata', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-019', 'intan.permata', 'Sabtu', 'Ganjil', '2026/2027'),
+    ('PH-020', 'rehan.hidayat', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-021', 'rehan.hidayat', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-022', 'salma.hanifah', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-023', 'salma.hanifah', 'Jumat', 'Ganjil', '2026/2027'),
+    ('PH-024', 'ilham.maulana', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-025', 'ilham.maulana', 'Jumat', 'Ganjil', '2026/2027'),
+    ('PH-026', 'dewi.lestari', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-027', 'dewi.lestari', 'Sabtu', 'Ganjil', '2026/2027'),
+    ('PH-028', 'farhan.akbar', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-029', 'farhan.akbar', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-030', 'tiara.kusuma', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-031', 'tiara.kusuma', 'Sabtu', 'Ganjil', '2026/2027'),
+    ('PH-032', 'yusuf.hakim', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-033', 'yusuf.hakim', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-034', 'yusuf.hakim', 'Jumat', 'Ganjil', '2026/2027'),
     -- Instruktur
-    ('ins.budi', 1), ('ins.budi', 3), ('ins.budi', 5),
-    ('ins.rina', 2), ('ins.rina', 4),
-    ('ins.agus', 1), ('ins.agus', 4), ('ins.agus', 6),
-    ('ins.maya', 2), ('ins.maya', 3), ('ins.maya', 5),
-    ('ins.hendra', 3), ('ins.hendra', 6);
+    ('PH-035', 'ins.budi', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-036', 'ins.budi', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-037', 'ins.budi', 'Jumat', 'Ganjil', '2026/2027'),
+    ('PH-038', 'ins.rina', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-039', 'ins.rina', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-040', 'ins.agus', 'Senin', 'Ganjil', '2026/2027'),
+    ('PH-041', 'ins.agus', 'Kamis', 'Ganjil', '2026/2027'),
+    ('PH-042', 'ins.agus', 'Sabtu', 'Ganjil', '2026/2027'),
+    ('PH-043', 'ins.maya', 'Selasa', 'Ganjil', '2026/2027'),
+    ('PH-044', 'ins.maya', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-045', 'ins.maya', 'Jumat', 'Ganjil', '2026/2027'),
+    ('PH-046', 'ins.hendra', 'Rabu', 'Ganjil', '2026/2027'),
+    ('PH-047', 'ins.hendra', 'Sabtu', 'Ganjil', '2026/2027');
 
   -- 7. Token Perangkat FCM Dummy (untuk uji v_target_broadcast_hari_ini)
   INSERT IGNORE INTO perangkat (uname, fcm_token) VALUES
@@ -1255,12 +1305,11 @@ BEGIN
 
   -- 8. Sampel Pengambilan Hari Ini (maksimal 2 orang berjadwal hari ini, jika bukan Minggu)
   IF v_hari_wib <> 'Minggu' THEN
-    INSERT IGNORE INTO pengambilan_harian (uname, tanggal)
-    SELECT ph.uname, v_tgl_wib
+    INSERT IGNORE INTO pengambilan_harian (penugasan_id, tanggal)
+    SELECT ph.penugasan_id, v_tgl_wib
     FROM penugasan_hari ph
-    JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
-    WHERE j.hari = v_hari_wib
-    ORDER BY ph.uname ASC
+    WHERE ph.hari = (v_hari_wib COLLATE utf8mb4_unicode_ci)
+    ORDER BY ph.penugasan_id ASC
     LIMIT 2;
   END IF;
 
