@@ -1,4 +1,4 @@
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET SESSION sql_mode = 'STRICT_TRANS_TABLES,STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
 CREATE DATABASE IF NOT EXISTS makanyuk
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS akun (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS admin (
-  uname VARCHAR(15) NOT NULL,
+  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
   nama_admin VARCHAR(50) NOT NULL,
   no_tlpn VARCHAR(15) NOT NULL,
   alamat VARCHAR(255) NOT NULL,
@@ -62,9 +62,11 @@ CREATE TABLE IF NOT EXISTS admin (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS asisten (
-  uname VARCHAR(15) NOT NULL,
+  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
   nama VARCHAR(50) NOT NULL,
   id_tele VARCHAR(20) NOT NULL,
+  peran ENUM('Asisten Dosen', 'Instruktur') NOT NULL,
+  status ENUM('Aktif', 'Nonaktif') NOT NULL DEFAULT 'Aktif',
   PRIMARY KEY (uname),
   UNIQUE KEY uq_asisten_id_tele (id_tele),
   CONSTRAINT chk_asisten_uname CHECK (
@@ -83,68 +85,79 @@ CREATE TABLE IF NOT EXISTS asisten (
     id_tele = TRIM(id_tele)
     AND CHAR_LENGTH(id_tele) BETWEEN 5 AND 20
     AND id_tele REGEXP '^([0-9]{5,20}|@?[A-Za-z][A-Za-z0-9_]{4,19})$'
-  )
+  ),
+  CONSTRAINT chk_asisten_peran CHECK (peran IN ('Asisten Dosen', 'Instruktur')),
+  CONSTRAINT chk_asisten_status CHECK (status IN ('Aktif', 'Nonaktif'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS instruktur (
-  uname VARCHAR(15) NOT NULL,
-  nama VARCHAR(50) NOT NULL,
-  id_tele VARCHAR(20) NOT NULL,
-  PRIMARY KEY (uname),
-  UNIQUE KEY uq_instruktur_id_tele (id_tele),
-  CONSTRAINT chk_instruktur_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
-  ),
-  CONSTRAINT chk_instruktur_nama CHECK (
-    nama = TRIM(nama)
-    AND CHAR_LENGTH(nama) BETWEEN 2 AND 50
-    AND nama REGEXP '^[[:alpha:]][[:alnum:] .,-]{1,49}$'
-    AND nama NOT REGEXP '--'
-  ),
-  CONSTRAINT chk_instruktur_id_tele CHECK (
-    id_tele = TRIM(id_tele)
-    AND CHAR_LENGTH(id_tele) BETWEEN 5 AND 20
-    AND id_tele REGEXP '^([0-9]{5,20}|@?[A-Za-z][A-Za-z0-9_]{4,19})$'
-  )
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CREATE TABLE IF NOT EXISTS instruktur (
+--   uname VARCHAR(15) NOT NULL,
+--   nama VARCHAR(50) NOT NULL,
+--   id_tele VARCHAR(20) NOT NULL,
+--     PRIMARY KEY (uname),
+--   UNIQUE KEY uq_instruktur_id_tele (id_tele),
+--   CONSTRAINT chk_instruktur_uname CHECK (
+--     uname = TRIM(uname)
+--     AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
+--     AND uname REGEXP '^[A-Za-z0-9._-]+$'
+--     AND uname NOT REGEXP '--|\\.\\.'
+--   ),
+--   CONSTRAINT chk_instruktur_nama CHECK (
+--     nama = TRIM(nama)
+--     AND CHAR_LENGTH(nama) BETWEEN 2 AND 50
+--     AND nama REGEXP '^[[:alpha:]][[:alnum:] .,-]{1,49}$'
+--     AND nama NOT REGEXP '--'
+--   ),
+--   CONSTRAINT chk_instruktur_id_tele CHECK (
+--     id_tele = TRIM(id_tele)
+--     AND CHAR_LENGTH(id_tele) BETWEEN 5 AND 20
+--     AND id_tele REGEXP '^([0-9]{5,20}|@?[A-Za-z][A-Za-z0-9_]{4,19})$'
+--   )
+-- ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS jadwal (
-  id_jadwal INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  hari VARCHAR(6) NOT NULL,
-  PRIMARY KEY (id_jadwal),
-  UNIQUE KEY uq_jadwal_hari (hari),
-  CONSTRAINT chk_jadwal_hari CHECK (
-    hari IN ('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu')
-  )
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CREATE TABLE IF NOT EXISTS jadwal (
+--   id_jadwal INT UNSIGNED NOT NULL AUTO_INCREMENT,
+--   hari ENUM('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') NOT NULL,
+--   PRIMARY KEY (id_jadwal),
+--   UNIQUE KEY uq_jadwal_hari (hari)
+-- ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS penugasan_hari (
-  uname VARCHAR(15) NOT NULL,
-  id_jadwal INT UNSIGNED NOT NULL,
-  PRIMARY KEY (uname, id_jadwal),
-  INDEX idx_penugasan_hari_id_jadwal (id_jadwal),
+  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES asisten(uname),
+  hari ENUM('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  tahun_ajaran VARCHAR(9) NOT NULL,
+  penugasan_id char(6) NOT NULL Primary Key,
+  UNIQUE KEY uq_penugasan_uname_hari_semester_tahun (uname, hari, semester, tahun_ajaran),
+  CONSTRAINT chk_penugasan_semester CHECK (semester IN ('Ganjil', 'Genap')),
+  CONSTRAINT chk_penugasan_id CHECK (
+    penugasan_id = TRIM(penugasan_id)
+    AND CHAR_LENGTH(penugasan_id) = 6
+    AND penugasan_id LIKE 'PH-[0-9][0-9][0-9]'
+  ),
   CONSTRAINT chk_penugasan_uname CHECK (
     uname = TRIM(uname)
     AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
     AND uname REGEXP '^[A-Za-z0-9._-]+$'
     AND uname NOT REGEXP '--|\\.\\.'
   ),
-  CONSTRAINT chk_penugasan_id_jadwal CHECK (id_jadwal BETWEEN 1 AND 6)
+  CONSTRAINT chk_penugasan_hari CHECK (hari IN ('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu')),
+  CONSTRAINT chk_penugasan_tahun_ajaran CHECK (
+    tahun_ajaran = TRIM(tahun_ajaran)
+    AND tahun_ajaran REGEXP '^[0-9]{4}/[0-9]{4}$'
+    AND SUBSTRING(tahun_ajaran, 1, 4) + 1 = SUBSTRING(tahun_ajaran, 6, 4)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS pengambilan_harian (
-  uname VARCHAR(15) NOT NULL,
+  penugasan_id char(6) NOT NULL FOREIGN KEY REFERENCES penugasan_hari(penugasan_id),
   tanggal DATE NOT NULL,
-  PRIMARY KEY (uname, tanggal),
+  PRIMARY KEY (penugasan_id, tanggal),
   INDEX idx_pengambilan_harian_tanggal (tanggal),
-  CONSTRAINT chk_pengambilan_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
+  CONSTRAINT chk_pengambilan_penugasan_id CHECK (
+    penugasan_id = TRIM(penugasan_id)
+    AND CHAR_LENGTH(penugasan_id) = 6
+    AND penugasan_id LIKE 'PH-[0-9][0-9][0-9]'
   ),
   CONSTRAINT chk_pengambilan_tanggal CHECK (
     tanggal BETWEEN '2024-01-01' AND '2100-12-31'
@@ -152,7 +165,7 @@ CREATE TABLE IF NOT EXISTS pengambilan_harian (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS perangkat (
-  uname VARCHAR(15) NOT NULL,
+  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
   fcm_token VARCHAR(255) NOT NULL,
   PRIMARY KEY (fcm_token),
   INDEX idx_perangkat_uname (uname),
@@ -171,7 +184,7 @@ CREATE TABLE IF NOT EXISTS perangkat (
 
 CREATE TABLE IF NOT EXISTS log_broadcast (
   id_log INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  uname VARCHAR(15) NOT NULL,
+  uname VARCHAR(15) NOT NULL FOREIGN KEY REFERENCES akun(uname),
   waktu_kirim DATETIME NOT NULL,
   keterangan VARCHAR(255) NULL,
   PRIMARY KEY (id_log),
@@ -231,14 +244,14 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname admin harus terdaftar di tabel akun';
   END IF;
-  IF EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
-     OR EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Asisten atau Instruktur';
-  END IF;
-  IF NEW.peran = 'Super Admin'
-     AND EXISTS (SELECT 1 FROM admin WHERE peran = 'Super Admin') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hanya boleh ada satu akun Super Admin';
-  END IF;
+  -- IF EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
+  --    OR EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
+  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Asisten atau Instruktur';
+  -- END IF;
+  -- IF NEW.peran = 'Super Admin'
+  --    AND EXISTS (SELECT 1 FROM admin WHERE peran = 'Super Admin') THEN
+  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hanya boleh ada satu akun Super Admin';
+  -- END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_admin_bu_keamanan$$
@@ -249,13 +262,13 @@ BEGIN
   IF NEW.uname <> OLD.uname THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname pada admin tidak boleh diubah';
   END IF;
-  IF OLD.peran = 'Super Admin' AND NEW.peran <> 'Super Admin' THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Peran Super Admin tidak boleh diturunkan';
-  END IF;
-  IF OLD.peran <> 'Super Admin' AND NEW.peran = 'Super Admin'
-     AND EXISTS (SELECT 1 FROM admin WHERE peran = 'Super Admin' AND uname <> OLD.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Eskalasi ditolak: sudah ada akun Super Admin';
-  END IF;
+  -- IF OLD.peran = 'Super Admin' AND NEW.peran <> 'Super Admin' THEN
+  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Peran Super Admin tidak boleh diturunkan';
+  -- END IF;
+  -- IF OLD.peran <> 'Super Admin' AND NEW.peran = 'Super Admin'
+  --    AND EXISTS (SELECT 1 FROM admin WHERE peran = 'Super Admin' AND uname <> OLD.uname) THEN
+  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Eskalasi ditolak: sudah ada akun Super Admin';
+  -- END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_admin_bd_keamanan$$
@@ -276,10 +289,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname asisten harus terdaftar di tabel akun';
   END IF;
-  IF EXISTS (SELECT 1 FROM admin WHERE uname = NEW.uname)
-     OR EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Admin atau Instruktur';
-  END IF;
+  -- IF EXISTS (SELECT 1 FROM admin WHERE uname = NEW.uname)
+  --    OR EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
+  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Admin atau Instruktur';
+  -- END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_asisten_bu_keamanan$$
@@ -300,10 +313,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname instruktur harus terdaftar di tabel akun';
   END IF;
-  IF EXISTS (SELECT 1 FROM admin WHERE uname = NEW.uname)
-     OR EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Admin atau Asisten';
-  END IF;
+  -- IF EXISTS (SELECT 1 FROM admin WHERE uname = NEW.uname)
+  --    OR EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
+  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Admin atau Asisten';
+  -- END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_instruktur_bu_keamanan$$
@@ -432,4 +445,871 @@ BEGIN
   END IF;
 END$$
 
+-- ============================================================================
+-- Stored Functions (SQL Function / UDF) - Acuan SRS_0133 (MySQL 8.0+)
+-- ============================================================================
+
+DROP FUNCTION IF EXISTS fn_waktu_wib$$
+CREATE FUNCTION fn_waktu_wib()
+RETURNS DATETIME
+NOT DETERMINISTIC
+NO SQL
+BEGIN
+  -- Acuan tunggal waktu server WIB (UTC+7), aman tanpa tabel timezone (Bab 2.4, NFR-07)
+  RETURN DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR);
+END$$
+
+DROP FUNCTION IF EXISTS fn_nama_hari_wib$$
+CREATE FUNCTION fn_nama_hari_wib(p_tanggal DATE)
+RETURNS VARCHAR(6)
+DETERMINISTIC
+NO SQL
+BEGIN
+  RETURN CASE DAYOFWEEK(p_tanggal)
+    WHEN 1 THEN 'Minggu'
+    WHEN 2 THEN 'Senin'
+    WHEN 3 THEN 'Selasa'
+    WHEN 4 THEN 'Rabu'
+    WHEN 5 THEN 'Kamis'
+    WHEN 6 THEN 'Jumat'
+    WHEN 7 THEN 'Sabtu'
+    ELSE NULL
+  END;
+END$$
+
+DROP FUNCTION IF EXISTS fn_peran_akun$$
+CREATE FUNCTION fn_peran_akun(p_uname VARCHAR(15))
+RETURNS VARCHAR(15)
+READS SQL DATA
+BEGIN
+  DECLARE v_peran VARCHAR(15) DEFAULT NULL;
+
+  SELECT CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci INTO v_peran
+  FROM admin
+  WHERE uname = p_uname
+  LIMIT 1;
+
+  IF v_peran IS NOT NULL THEN
+    RETURN v_peran;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM asisten WHERE uname = p_uname) THEN
+    RETURN 'Asisten';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM instruktur WHERE uname = p_uname) THEN
+    RETURN 'Instruktur';
+  END IF;
+
+  RETURN NULL;
+END$$
+
+DROP FUNCTION IF EXISTS fn_punya_jadwal_hari$$
+CREATE FUNCTION fn_punya_jadwal_hari(p_uname VARCHAR(15), p_hari VARCHAR(6))
+RETURNS TINYINT(1)
+READS SQL DATA
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM penugasan_hari ph
+    JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
+    WHERE ph.uname = p_uname
+      AND j.hari = p_hari
+  ) THEN
+    RETURN 1;
+  END IF;
+
+  RETURN 0;
+END$$
+
+DROP FUNCTION IF EXISTS fn_sudah_ambil$$
+CREATE FUNCTION fn_sudah_ambil(p_uname VARCHAR(15), p_tanggal DATE)
+RETURNS TINYINT(1)
+READS SQL DATA
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pengambilan_harian
+    WHERE uname = p_uname
+      AND tanggal = p_tanggal
+  ) THEN
+    RETURN 1;
+  END IF;
+
+  RETURN 0;
+END$$
+
+DROP FUNCTION IF EXISTS fn_boleh_hapus_log_manual$$
+CREATE FUNCTION fn_boleh_hapus_log_manual(p_waktu_kirim DATETIME)
+RETURNS TINYINT(1)
+NOT DETERMINISTIC
+NO SQL
+BEGIN
+  -- FR-63: penghapusan manual hanya boleh jika usia log di bawah 3 bulan
+  IF p_waktu_kirim > DATE_SUB(fn_waktu_wib(), INTERVAL 3 MONTH) THEN
+    RETURN 1;
+  END IF;
+
+  RETURN 0;
+END$$
+
 DELIMITER ;
+
+-- ============================================================================
+-- Views - Acuan SRS_0133 (tanpa kolom akun.pass, NFR-11)
+-- ============================================================================
+
+CREATE OR REPLACE VIEW v_penerima AS
+SELECT
+  CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
+  CONVERT(nama USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
+  CONVERT(id_tele USING utf8mb4) COLLATE utf8mb4_unicode_ci AS id_tele,
+  CONVERT('Asisten' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS jenis
+FROM asisten
+UNION ALL
+SELECT
+  CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
+  CONVERT(nama USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
+  CONVERT(id_tele USING utf8mb4) COLLATE utf8mb4_unicode_ci AS id_tele,
+  CONVERT('Instruktur' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS jenis
+FROM instruktur
+UNION ALL
+SELECT
+  CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
+  CONVERT(nama_admin USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
+  CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci AS peran
+FROM admin;
+
+-- CREATE OR REPLACE VIEW v_profil_pengguna AS
+
+-- UNION ALL
+-- SELECT
+--   uname,
+--   nama,
+--   jenis AS peran
+-- FROM v_penerima;
+
+CREATE OR REPLACE VIEW v_jadwal_mengajar AS
+SELECT
+  ph.uname,
+  p.nama,
+  p.jenis,
+  j.id_jadwal,
+  j.hari
+FROM penugasan_hari ph
+JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
+JOIN v_penerima p ON p.uname = ph.uname;
+
+CREATE OR REPLACE VIEW v_jumlah_makan_per_hari AS
+SELECT
+  j.id_jadwal,
+  j.hari,
+  CAST(COUNT(ph.uname) AS UNSIGNED) AS jumlah_makan_siang
+FROM jadwal j
+LEFT JOIN penugasan_hari ph ON ph.id_jadwal = j.id_jadwal
+GROUP BY j.id_jadwal, j.hari;
+
+CREATE OR REPLACE VIEW v_target_broadcast_hari_ini AS
+SELECT
+  jm.uname,
+  jm.nama,
+  jm.jenis,
+  jm.hari,
+  pr.fcm_token
+FROM v_jadwal_mengajar jm
+LEFT JOIN pengambilan_harian pg
+  ON pg.uname = jm.uname
+ AND pg.tanggal = CAST(fn_waktu_wib() AS DATE)
+LEFT JOIN perangkat pr
+  ON pr.uname = jm.uname
+WHERE jm.hari = fn_nama_hari_wib(CAST(fn_waktu_wib() AS DATE))
+  AND pg.uname IS NULL;
+
+CREATE OR REPLACE VIEW v_log_broadcast_detail AS
+SELECT
+  lb.id_log,
+  lb.uname,
+  p.nama,
+  p.jenis,
+  lb.waktu_kirim,
+  CAST(lb.waktu_kirim AS DATE) AS tanggal_kirim,
+  fn_nama_hari_wib(CAST(lb.waktu_kirim AS DATE)) AS hari_kirim,
+  lb.keterangan
+FROM log_broadcast lb
+JOIN v_penerima p ON p.uname = lb.uname;
+
+-- ============================================================================
+-- Stored Procedures (Transaction, CTE, Window Functions, CAST/CONVERT)
+-- ============================================================================
+
+DELIMITER $$
+
+DROP PROCEDURE IF EXISTS sp_tambah_admin$$
+CREATE PROCEDURE sp_tambah_admin(
+  IN p_uname VARCHAR(15),
+  IN p_pass_hash VARCHAR(255),
+  IN p_nama_admin VARCHAR(50),
+  IN p_no_tlpn VARCHAR(15),
+  IN p_alamat VARCHAR(255)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+
+  INSERT INTO akun (uname, pass)
+  VALUES (p_uname, p_pass_hash);
+
+  INSERT INTO admin (uname, nama_admin, no_tlpn, alamat, peran)
+  VALUES (p_uname, p_nama_admin, p_no_tlpn, p_alamat, 'Admin');
+
+  COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_tambah_penerima$$
+CREATE PROCEDURE sp_tambah_penerima(
+  IN p_uname VARCHAR(15),
+  IN p_pass_hash VARCHAR(255),
+  IN p_nama VARCHAR(50),
+  IN p_id_tele VARCHAR(20),
+  IN p_jenis VARCHAR(15)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  IF p_jenis NOT IN ('Asisten', 'Instruktur') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jenis harus bernilai Asisten atau Instruktur';
+  END IF;
+
+  START TRANSACTION;
+
+  INSERT INTO akun (uname, pass)
+  VALUES (p_uname, p_pass_hash);
+
+  IF p_jenis = 'Asisten' THEN
+    INSERT INTO asisten (uname, nama, id_tele)
+    VALUES (p_uname, p_nama, p_id_tele);
+  ELSE
+    INSERT INTO instruktur (uname, nama, id_tele)
+    VALUES (p_uname, p_nama, p_id_tele);
+  END IF;
+
+  COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_hapus_akun_admin$$
+CREATE PROCEDURE sp_hapus_akun_admin(
+  IN p_uname VARCHAR(15)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  IF NOT EXISTS (SELECT 1 FROM admin WHERE uname = p_uname) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data Admin tidak ditemukan';
+  END IF;
+
+  START TRANSACTION;
+
+  DELETE FROM perangkat WHERE uname = p_uname;
+  DELETE FROM admin WHERE uname = p_uname;
+  DELETE FROM akun WHERE uname = p_uname;
+
+  COMMIT;
+END$$
+
+-- data asisten/instruktur akan dihapus beserta semua data terkait 
+-- (penugasan_hari, pengambilan_harian, perangkat, log_broadcast) jika belum 2 semester
+DROP PROCEDURE IF EXISTS sp_hapus_akun_penerima$$
+CREATE PROCEDURE sp_hapus_akun_penerima(
+  IN p_uname VARCHAR(15)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  IF fn_peran_akun(p_uname) NOT IN ('Asisten', 'Instruktur') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data Asisten atau Instruktur tidak ditemukan';
+  END IF;
+
+  START TRANSACTION;
+
+  DELETE FROM penugasan_hari WHERE uname = p_uname;
+  DELETE FROM pengambilan_harian WHERE uname = p_uname;
+  DELETE FROM perangkat WHERE uname = p_uname;
+  DELETE FROM log_broadcast WHERE uname = p_uname;
+  DELETE FROM asisten WHERE uname = p_uname;
+  DELETE FROM instruktur WHERE uname = p_uname;
+  DELETE FROM akun WHERE uname = p_uname;
+
+  COMMIT;
+END$$
+
+-- insert / update data 1 asisten/instruktur untuk 1 hari tertentu, tidak boleh duplikasi
+DROP PROCEDURE IF EXISTS sp_ubah_jadwal_mengajar$$
+CREATE PROCEDURE sp_ubah_jadwal_mengajar(
+  IN p_uname VARCHAR(15),
+  IN p_id_jadwal_lama INT UNSIGNED,
+  IN p_id_jadwal_baru INT UNSIGNED
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM penugasan_hari
+    WHERE uname = p_uname AND id_jadwal = CAST(p_id_jadwal_lama AS UNSIGNED)
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal mengajar lama tidak ditemukan';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM penugasan_hari
+    WHERE uname = p_uname AND id_jadwal = CAST(p_id_jadwal_baru AS UNSIGNED)
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hari mengajar baru sudah terdaftar untuk pengguna ini';
+  END IF;
+
+  UPDATE penugasan_hari
+  SET id_jadwal = CAST(p_id_jadwal_baru AS UNSIGNED)
+  WHERE uname = p_uname AND id_jadwal = CAST(p_id_jadwal_lama AS UNSIGNED);
+
+  COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_catat_pengambilan$$
+CREATE PROCEDURE sp_catat_pengambilan(
+  IN p_uname VARCHAR(15)
+)
+BEGIN
+  DECLARE v_tgl_wib DATE;
+  DECLARE v_hari_wib VARCHAR(6);
+  DECLARE v_ada_akun INT DEFAULT 0;
+
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  SET v_tgl_wib = CAST(fn_waktu_wib() AS DATE);
+  SET v_hari_wib = fn_nama_hari_wib(v_tgl_wib);
+
+  START TRANSACTION;
+
+  -- Kunci baris akun pengguna untuk mencegah race condition (NFR-06)
+  SELECT COUNT(*) INTO v_ada_akun
+  FROM akun
+  WHERE uname = p_uname
+  FOR UPDATE;
+
+  IF v_ada_akun = 0 OR fn_peran_akun(p_uname) NOT IN ('Asisten', 'Instruktur') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun bukan Asisten atau Instruktur terdaftar';
+  END IF;
+
+  IF v_hari_wib = 'Minggu' OR fn_punya_jadwal_hari(p_uname, v_hari_wib) = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hari ini bukan jadwal Anda';
+  END IF;
+
+  IF fn_sudah_ambil(p_uname, v_tgl_wib) = 1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Anda sudah mengambil makan siang hari ini';
+  END IF;
+
+  INSERT INTO pengambilan_harian (uname, tanggal)
+  VALUES (p_uname, v_tgl_wib);
+
+  COMMIT;
+
+  SELECT
+    p_uname AS uname,
+    v_tgl_wib AS tanggal,
+    v_hari_wib AS hari,
+    'Pengambilan makan siang berhasil dicatat' AS pesan;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_informasi_pribadi$$
+CREATE PROCEDURE sp_informasi_pribadi(
+  IN p_uname VARCHAR(15)
+)
+BEGIN
+  DECLARE v_tgl_wib DATE;
+  SET v_tgl_wib = CAST(fn_waktu_wib() AS DATE);
+
+  WITH jadwal_pengguna AS (
+    SELECT
+      ph.uname,
+      GROUP_CONCAT(j.hari ORDER BY j.id_jadwal ASC SEPARATOR ', ') AS hari_mengajar
+    FROM penugasan_hari ph
+    JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
+    WHERE ph.uname = p_uname
+    GROUP BY ph.uname
+  )
+  SELECT
+    p.uname,
+    p.nama,
+    p.jenis,
+    COALESCE(jp.hari_mengajar, '-') AS hari_mengajar,
+    v_tgl_wib AS tanggal_wib,
+    fn_nama_hari_wib(v_tgl_wib) AS hari_ini,
+    fn_sudah_ambil(p.uname, v_tgl_wib) AS sudah_ambil_hari_ini
+  FROM v_penerima p
+  LEFT JOIN jadwal_pengguna jp ON jp.uname = p.uname
+  WHERE p.uname = p_uname;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_ringkasan_target_broadcast$$
+CREATE PROCEDURE sp_ringkasan_target_broadcast()
+BEGIN
+  DECLARE v_tgl_wib DATE;
+  DECLARE v_hari_wib VARCHAR(6);
+  DECLARE v_total_jatah INT UNSIGNED DEFAULT 0;
+
+  SET v_tgl_wib = CAST(fn_waktu_wib() AS DATE);
+  SET v_hari_wib = fn_nama_hari_wib(v_tgl_wib);
+
+  SELECT COALESCE(MAX(jumlah_makan_siang), 0) INTO v_total_jatah
+  FROM v_jumlah_makan_per_hari
+  WHERE hari = v_hari_wib;
+
+  WITH target_unik AS (
+    SELECT
+      jm.uname,
+      jm.nama,
+      jm.jenis,
+      jm.hari,
+      CAST(COUNT(pr.fcm_token) AS UNSIGNED) AS jumlah_perangkat
+    FROM v_jadwal_mengajar jm
+    LEFT JOIN pengambilan_harian pg
+      ON pg.uname = jm.uname
+     AND pg.tanggal = v_tgl_wib
+    LEFT JOIN perangkat pr
+      ON pr.uname = jm.uname
+    WHERE jm.hari = v_hari_wib
+      AND pg.uname IS NULL
+    GROUP BY jm.uname, jm.nama, jm.jenis, jm.hari
+  )
+  SELECT
+    uname,
+    nama,
+    jenis,
+    hari,
+    jumlah_perangkat,
+    CAST(COUNT(*) OVER () AS UNSIGNED) AS total_belum_ambil,
+    v_total_jatah AS jumlah_makan_hari_ini
+  FROM target_unik
+  ORDER BY jenis ASC, nama ASC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_cari_pengguna$$
+CREATE PROCEDURE sp_cari_pengguna(
+  IN p_peran VARCHAR(15),
+  IN p_kata_kunci VARCHAR(50)
+)
+BEGIN
+  DECLARE v_kunci VARCHAR(50) DEFAULT NULL;
+
+  IF p_kata_kunci IS NOT NULL AND TRIM(p_kata_kunci) <> '' THEN
+    SET v_kunci = TRIM(p_kata_kunci);
+  END IF;
+
+  IF p_peran = 'Admin' THEN
+    WITH hasil_admin AS (
+      SELECT uname, nama_admin, no_tlpn, alamat, peran
+      FROM admin
+      WHERE v_kunci IS NULL
+         OR nama_admin LIKE CONCAT('%', v_kunci, '%')
+         OR uname LIKE CONCAT('%', v_kunci, '%')
+         OR no_tlpn LIKE CONCAT('%', v_kunci, '%')
+    )
+    SELECT
+      uname,
+      nama_admin,
+      no_tlpn,
+      alamat,
+      peran,
+      CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
+    FROM hasil_admin
+    ORDER BY nama_admin ASC;
+  ELSEIF p_peran = 'Asisten' THEN
+    WITH hasil_asisten AS (
+      SELECT uname, nama, id_tele
+      FROM asisten
+      WHERE v_kunci IS NULL
+         OR nama LIKE CONCAT('%', v_kunci, '%')
+         OR uname LIKE CONCAT('%', v_kunci, '%')
+         OR id_tele LIKE CONCAT('%', v_kunci, '%')
+    )
+    SELECT
+      uname,
+      nama,
+      id_tele,
+      CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
+    FROM hasil_asisten
+    ORDER BY nama ASC;
+  ELSEIF p_peran = 'Instruktur' THEN
+    WITH hasil_instruktur AS (
+      SELECT uname, nama, id_tele
+      FROM instruktur
+      WHERE v_kunci IS NULL
+         OR nama LIKE CONCAT('%', v_kunci, '%')
+         OR uname LIKE CONCAT('%', v_kunci, '%')
+         OR id_tele LIKE CONCAT('%', v_kunci, '%')
+    )
+    SELECT
+      uname,
+      nama,
+      id_tele,
+      CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
+    FROM hasil_instruktur
+    ORDER BY nama ASC;
+  ELSE
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Parameter peran harus Admin, Asisten, atau Instruktur';
+  END IF;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_cari_log_broadcast$$
+CREATE PROCEDURE sp_cari_log_broadcast(
+  IN p_bulan INT UNSIGNED,
+  IN p_kata_kunci VARCHAR(50)
+)
+BEGIN
+  DECLARE v_bulan INT UNSIGNED DEFAULT 3;
+  DECLARE v_kunci VARCHAR(50) DEFAULT NULL;
+
+  IF p_bulan IS NOT NULL AND p_bulan <> 0 THEN
+    IF p_bulan NOT IN (1, 2, 3) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Filter bulan hanya mendukung 1, 2, atau 3 bulan terakhir';
+    END IF;
+    SET v_bulan = CAST(p_bulan AS UNSIGNED);
+  END IF;
+
+  IF p_kata_kunci IS NOT NULL AND TRIM(p_kata_kunci) <> '' THEN
+    SET v_kunci = TRIM(p_kata_kunci);
+  END IF;
+
+  WITH log_terfilter AS (
+    SELECT
+      id_log,
+      uname,
+      nama,
+      jenis,
+      waktu_kirim,
+      tanggal_kirim,
+      hari_kirim,
+      keterangan
+    FROM v_log_broadcast_detail
+    WHERE waktu_kirim >= DATE_SUB(fn_waktu_wib(), INTERVAL v_bulan MONTH)
+      AND (
+        v_kunci IS NULL
+        OR nama LIKE CONCAT('%', v_kunci, '%')
+        OR uname LIKE CONCAT('%', v_kunci, '%')
+        OR hari_kirim LIKE CONCAT('%', v_kunci, '%')
+      )
+  )
+  SELECT
+    id_log,
+    uname,
+    nama,
+    jenis,
+    waktu_kirim,
+    hari_kirim,
+    keterangan,
+    ROW_NUMBER() OVER (PARTITION BY uname, tanggal_kirim ORDER BY waktu_kirim ASC) AS kirim_ke_harian,
+    CAST(COUNT(*) OVER () AS UNSIGNED) AS total_log
+  FROM log_terfilter
+  ORDER BY waktu_kirim DESC, id_log DESC;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_hapus_log_manual$$
+CREATE PROCEDURE sp_hapus_log_manual(
+  IN p_id_log INT UNSIGNED
+)
+BEGIN
+  DECLARE v_waktu_kirim DATETIME DEFAULT NULL;
+
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+
+  SELECT waktu_kirim INTO v_waktu_kirim
+  FROM log_broadcast
+  WHERE id_log = CAST(p_id_log AS UNSIGNED)
+  FOR UPDATE;
+
+  IF v_waktu_kirim IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log broadcast tidak ditemukan';
+  END IF;
+
+  IF fn_boleh_hapus_log_manual(v_waktu_kirim) = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log berusia 3 bulan atau lebih tidak dapat dihapus secara manual';
+  END IF;
+
+  DELETE FROM log_broadcast
+  WHERE id_log = CAST(p_id_log AS UNSIGNED);
+
+  COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_hapus_log_lama$$
+CREATE PROCEDURE sp_hapus_log_lama()
+BEGIN
+  DECLARE v_terhapus INT UNSIGNED DEFAULT 0;
+
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+
+  DELETE FROM log_broadcast
+  WHERE waktu_kirim < DATE_SUB(fn_waktu_wib(), INTERVAL 3 MONTH);
+
+  SET v_terhapus = CAST(ROW_COUNT() AS UNSIGNED);
+
+  COMMIT;
+
+  SELECT v_terhapus AS jumlah_log_terhapus, fn_waktu_wib() AS waktu_eksekusi_wib;
+END$$
+
+-- ============================================================================
+-- MySQL Event Scheduler: Hapus Otomatis Log Broadcast > 3 Bulan (FR-64)
+-- Aktifkan di MySQL jika belum aktif: SET GLOBAL event_scheduler = ON;
+-- ============================================================================
+
+DROP EVENT IF EXISTS evt_hapus_log_broadcast_lama$$
+CREATE EVENT evt_hapus_log_broadcast_lama
+ON SCHEDULE EVERY 1 DAY
+STARTS CURRENT_TIMESTAMP
+DO
+  CALL sp_hapus_log_lama()$$
+
+-- ============================================================================
+-- Data Dummy Realistis (Idempoten):
+-- 6 Hari Jadwal, 3 Admin, 15 Asisten, 5 Instruktur, Penugasan, Perangkat,
+-- Pengambilan Hari Ini, dan Log Broadcast 2 Bulan Acak
+-- Catatan: Super Admin tetap dibuat via seed.js dari .env (SRS Bab 2.3 & NFR-14)
+-- ============================================================================
+
+DROP PROCEDURE IF EXISTS sp_seed_data_dummy$$
+CREATE PROCEDURE sp_seed_data_dummy()
+BEGIN
+  DECLARE v_hash_default VARCHAR(60) DEFAULT '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+  DECLARE v_tgl_wib DATE;
+  DECLARE v_hari_wib VARCHAR(6);
+  DECLARE v_jumlah_log INT DEFAULT 0;
+  DECLARE v_total_penerima INT DEFAULT 0;
+
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  SET v_tgl_wib = CAST(fn_waktu_wib() AS DATE);
+  SET v_hari_wib = fn_nama_hari_wib(v_tgl_wib);
+
+  START TRANSACTION;
+
+  -- 1. Master 6 Hari Jadwal (Senin s.d. Sabtu)
+  INSERT IGNORE INTO jadwal (id_jadwal, hari) VALUES
+    (1, 'Senin'),
+    (2, 'Selasa'),
+    (3, 'Rabu'),
+    (4, 'Kamis'),
+    (5, 'Jumat'),
+    (6, 'Sabtu');
+
+  -- 2. Akun untuk 3 Admin, 15 Asisten, dan 5 Instruktur (23 akun)
+  INSERT IGNORE INTO akun (uname, pass) VALUES
+    -- 3 Admin
+    ('adm.hendri', v_hash_default),
+    ('adm.ratna', v_hash_default),
+    ('adm.taufik', v_hash_default),
+    -- 15 Asisten
+    ('rizky.pratama', v_hash_default),
+    ('nadia.putri', v_hash_default),
+    ('fajar.nugroho', v_hash_default),
+    ('siti.rahma', v_hash_default),
+    ('dimas.saputra', v_hash_default),
+    ('aulia.azzahra', v_hash_default),
+    ('bagas.wijaya', v_hash_default),
+    ('intan.permata', v_hash_default),
+    ('rehan.hidayat', v_hash_default),
+    ('salma.hanifah', v_hash_default),
+    ('ilham.maulana', v_hash_default),
+    ('dewi.lestari', v_hash_default),
+    ('farhan.akbar', v_hash_default),
+    ('tiara.kusuma', v_hash_default),
+    ('yusuf.hakim', v_hash_default),
+    -- 5 Instruktur
+    ('ins.budi', v_hash_default),
+    ('ins.rina', v_hash_default),
+    ('ins.agus', v_hash_default),
+    ('ins.maya', v_hash_default),
+    ('ins.hendra', v_hash_default);
+
+  -- 3. Profil 3 Admin (peran = 'Admin', bukan Super Admin)
+  INSERT IGNORE INTO admin (uname, nama_admin, no_tlpn, alamat, peran) VALUES
+    ('adm.hendri', 'Hendri Kurniawan', '081227100101', 'Jl. Brawijaya No. 12, Kasihan, Bantul', 'Admin'),
+    ('adm.ratna', 'Ratna Sari Dewi', '081227100102', 'Jl. Ringroad Barat No. 45, Gamping, Sleman', 'Admin'),
+    ('adm.taufik', 'Taufik Hidayatullah', '081227100103', 'Jl. Wates KM 5, Ambarketawang, Sleman', 'Admin');
+
+  -- 4. Profil 15 Asisten Praktikum
+  INSERT IGNORE INTO asisten (uname, nama, id_tele) VALUES
+    ('rizky.pratama', 'Rizky Pratama', '@rizky_pratama'),
+    ('nadia.putri', 'Nadia Putri Utami', '@nadia_putri'),
+    ('fajar.nugroho', 'Fajar Nugroho', '@fajar_nugroho'),
+    ('siti.rahma', 'Siti Rahmawati', '@siti_rahmawati'),
+    ('dimas.saputra', 'Dimas Adi Saputra', '@dimas_saputra'),
+    ('aulia.azzahra', 'Aulia Azzahra', '@aulia_azzahra'),
+    ('bagas.wijaya', 'Bagas Dwi Wijaya', '@bagas_wijaya'),
+    ('intan.permata', 'Intan Permata Sari', '@intan_permata'),
+    ('rehan.hidayat', 'Rehan Nur Hidayat', '@rehan_hidayat'),
+    ('salma.hanifah', 'Salma Nur Hanifah', '@salma_hanifah'),
+    ('ilham.maulana', 'Ilham Maulana', '@ilham_maulana'),
+    ('dewi.lestari', 'Dewi Lestari', '@dewi_lestari'),
+    ('farhan.akbar', 'Farhan Akbar', '@farhan_akbar'),
+    ('tiara.kusuma', 'Tiara Kusuma Wardani', '@tiara_kusuma'),
+    ('yusuf.hakim', 'Yusuf Abdul Hakim', '@yusuf_hakim');
+
+  -- 5. Profil 5 Instruktur Laboratorium
+  INSERT IGNORE INTO instruktur (uname, nama, id_tele) VALUES
+    ('ins.budi', 'Budi Santoso', '@budi_santoso_lab'),
+    ('ins.rina', 'Rina Oktaviani', '@rina_oktaviani'),
+    ('ins.agus', 'Agus Setiawan', '@agus_setiawan_lab'),
+    ('ins.maya', 'Maya Puspitasari', '@maya_puspita'),
+    ('ins.hendra', 'Hendra Wijaya', '@hendra_wijaya_lab');
+
+  -- 6. Penugasan Hari Mengajar (Senin=1 s.d. Sabtu=6)
+  INSERT IGNORE INTO penugasan_hari (uname, id_jadwal) VALUES
+    -- Asisten
+    ('rizky.pratama', 1), ('rizky.pratama', 3), ('rizky.pratama', 5),
+    ('nadia.putri', 1), ('nadia.putri', 4),
+    ('fajar.nugroho', 2), ('fajar.nugroho', 4), ('fajar.nugroho', 6),
+    ('siti.rahma', 1), ('siti.rahma', 2),
+    ('dimas.saputra', 2), ('dimas.saputra', 5),
+    ('aulia.azzahra', 3), ('aulia.azzahra', 5),
+    ('bagas.wijaya', 3), ('bagas.wijaya', 6),
+    ('intan.permata', 1), ('intan.permata', 4), ('intan.permata', 6),
+    ('rehan.hidayat', 2), ('rehan.hidayat', 3),
+    ('salma.hanifah', 4), ('salma.hanifah', 5),
+    ('ilham.maulana', 1), ('ilham.maulana', 5),
+    ('dewi.lestari', 2), ('dewi.lestari', 6),
+    ('farhan.akbar', 3), ('farhan.akbar', 4),
+    ('tiara.kusuma', 4), ('tiara.kusuma', 6),
+    ('yusuf.hakim', 1), ('yusuf.hakim', 2), ('yusuf.hakim', 5),
+    -- Instruktur
+    ('ins.budi', 1), ('ins.budi', 3), ('ins.budi', 5),
+    ('ins.rina', 2), ('ins.rina', 4),
+    ('ins.agus', 1), ('ins.agus', 4), ('ins.agus', 6),
+    ('ins.maya', 2), ('ins.maya', 3), ('ins.maya', 5),
+    ('ins.hendra', 3), ('ins.hendra', 6);
+
+  -- 7. Token Perangkat FCM Dummy (untuk uji v_target_broadcast_hari_ini)
+  INSERT IGNORE INTO perangkat (uname, fcm_token) VALUES
+    ('rizky.pratama', 'fcm_mky_rizky_pratama_01_token_valid_2026'),
+    ('nadia.putri', 'fcm_mky_nadia_putri_02_token_valid_2026'),
+    ('fajar.nugroho', 'fcm_mky_fajar_nugroho_03_token_valid_2026'),
+    ('siti.rahma', 'fcm_mky_siti_rahma_04_token_valid_2026'),
+    ('dimas.saputra', 'fcm_mky_dimas_saputra_05_token_valid_2026'),
+    ('aulia.azzahra', 'fcm_mky_aulia_azzahra_06_token_valid_2026'),
+    ('bagas.wijaya', 'fcm_mky_bagas_wijaya_07_token_valid_2026'),
+    ('intan.permata', 'fcm_mky_intan_permata_08_token_valid_2026'),
+    ('rehan.hidayat', 'fcm_mky_rehan_hidayat_09_token_valid_2026'),
+    ('salma.hanifah', 'fcm_mky_salma_hanifah_10_token_valid_2026'),
+    ('ilham.maulana', 'fcm_mky_ilham_maulana_11_token_valid_2026'),
+    ('dewi.lestari', 'fcm_mky_dewi_lestari_12_token_valid_2026'),
+    ('farhan.akbar', 'fcm_mky_farhan_akbar_13_token_valid_2026'),
+    ('tiara.kusuma', 'fcm_mky_tiara_kusuma_14_token_valid_2026'),
+    ('yusuf.hakim', 'fcm_mky_yusuf_hakim_15_token_valid_2026'),
+    ('ins.budi', 'fcm_mky_ins_budi_16_token_valid_2026'),
+    ('ins.rina', 'fcm_mky_ins_rina_17_token_valid_2026'),
+    ('ins.agus', 'fcm_mky_ins_agus_18_token_valid_2026'),
+    ('ins.maya', 'fcm_mky_ins_maya_19_token_valid_2026'),
+    ('ins.hendra', 'fcm_mky_ins_hendra_20_token_valid_2026');
+
+  -- 8. Sampel Pengambilan Hari Ini (maksimal 2 orang berjadwal hari ini, jika bukan Minggu)
+  IF v_hari_wib <> 'Minggu' THEN
+    INSERT IGNORE INTO pengambilan_harian (uname, tanggal)
+    SELECT ph.uname, v_tgl_wib
+    FROM penugasan_hari ph
+    JOIN jadwal j ON j.id_jadwal = ph.id_jadwal
+    WHERE j.hari = v_hari_wib
+    ORDER BY ph.uname ASC
+    LIMIT 2;
+  END IF;
+
+  -- 9. Log Broadcast Acak Selama 2 Bulan Terakhir (Senin-Sabtu, 11:00-15:59 WIB)
+  SELECT COUNT(*) INTO v_jumlah_log FROM log_broadcast;
+  SELECT COUNT(*) INTO v_total_penerima FROM v_penerima;
+
+  IF v_jumlah_log = 0 AND v_total_penerima > 0 THEN
+    INSERT INTO log_broadcast (uname, waktu_kirim, keterangan)
+    WITH RECURSIVE
+      deret AS (
+        SELECT 1 AS n
+        UNION ALL
+        SELECT n + 1 FROM deret WHERE n < 120
+      ),
+      daftar_penerima AS (
+        SELECT
+          uname,
+          ROW_NUMBER() OVER (ORDER BY uname ASC) AS urut
+        FROM v_penerima
+      ),
+      kandidat AS (
+        SELECT
+          dp.uname,
+          DATE_ADD(
+            DATE_SUB(v_tgl_wib, INTERVAL (1 + FLOOR(RAND() * 59)) DAY),
+            INTERVAL (11 * 3600 + FLOOR(RAND() * (5 * 3600))) SECOND
+          ) AS waktu_kirim,
+          CASE FLOOR(RAND() * 3)
+            WHEN 0 THEN 'Makan siang sudah tersedia'
+            WHEN 1 THEN 'Pengingat berkala makan siang'
+            ELSE 'Pengingat makan siang sebelum QR kedaluwarsa'
+          END AS keterangan
+        FROM deret d
+        JOIN daftar_penerima dp
+          ON dp.urut = ((d.n - 1) % v_total_penerima) + 1
+      )
+    SELECT
+      k.uname,
+      k.waktu_kirim,
+      k.keterangan
+    FROM kandidat k
+    WHERE DAYOFWEEK(k.waktu_kirim) <> 1;
+  END IF;
+
+  COMMIT;
+END$$
+
+DELIMITER ;
+
+CALL sp_seed_data_dummy();
+DROP PROCEDURE IF EXISTS sp_seed_data_dummy;
