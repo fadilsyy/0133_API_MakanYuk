@@ -25,11 +25,11 @@ const ambilPassword = (nilai) => {
 
 const KONFIGURASI_PERAN = {
   asisten: {
-    tabel: 'asisten',
+    peranDb: 'Asisten Dosen',
     label: 'Asisten'
   },
   instruktur: {
-    tabel: 'instruktur',
+    peranDb: 'Instruktur',
     label: 'Instruktur'
   }
 };
@@ -225,9 +225,8 @@ const hapusAdmin = async (req, res) => {
 
     const unameAsli = barisAdmin[0].uname;
 
-    await koneksi.query('DELETE FROM penugasan_hari WHERE uname = ?', [unameAsli]);
-    await koneksi.query('DELETE FROM pengambilan_harian WHERE uname = ?', [unameAsli]);
     await koneksi.query('DELETE FROM perangkat WHERE uname = ?', [unameAsli]);
+    await koneksi.query('DELETE FROM log_broadcast WHERE uname = ?', [unameAsli]);
     await koneksi.query('DELETE FROM admin WHERE uname = ? AND peran = ?', [
       unameAsli,
       'Admin'
@@ -246,7 +245,7 @@ const hapusAdmin = async (req, res) => {
 };
 
 const buatHandlerAnggota = (jenis) => {
-  const { tabel, label } = KONFIGURASI_PERAN[jenis];
+  const { peranDb, label } = KONFIGURASI_PERAN[jenis];
   const labelKecil = label.toLowerCase();
 
   const daftar = async (req, res) => {
@@ -257,16 +256,19 @@ const buatHandlerAnggota = (jenis) => {
       const pola = `%${q}%`;
       [baris] = await pool.query(
         `SELECT uname, nama, id_tele
-         FROM ${tabel}
-         WHERE uname LIKE ? OR nama LIKE ? OR id_tele LIKE ?
+         FROM asisten
+         WHERE peran = ?
+           AND (uname LIKE ? OR nama LIKE ? OR id_tele LIKE ?)
          ORDER BY nama ASC`,
-        [pola, pola, pola]
+        [peranDb, pola, pola, pola]
       );
     } else {
       [baris] = await pool.query(
         `SELECT uname, nama, id_tele
-         FROM ${tabel}
-         ORDER BY nama ASC`
+         FROM asisten
+         WHERE peran = ?
+         ORDER BY nama ASC`,
+        [peranDb]
       );
     }
 
@@ -296,7 +298,7 @@ const buatHandlerAnggota = (jenis) => {
       [uname]
     );
     const [teleAda] = await pool.query(
-      `SELECT uname FROM ${tabel} WHERE id_tele = ? LIMIT 1`,
+      'SELECT uname FROM asisten WHERE id_tele = ? LIMIT 1',
       [idTele]
     );
 
@@ -324,8 +326,8 @@ const buatHandlerAnggota = (jenis) => {
       ]);
 
       await koneksi.query(
-        `INSERT INTO ${tabel} (uname, nama, id_tele) VALUES (?, ?, ?)`,
-        [uname, nama, idTele]
+        'INSERT INTO asisten (uname, nama, id_tele, peran, status) VALUES (?, ?, ?, ?, ?)',
+        [uname, nama, idTele, peranDb, 'Aktif']
       );
 
       await koneksi.commit();
@@ -355,8 +357,8 @@ const buatHandlerAnggota = (jenis) => {
     const unameParam = ambilTeks(req.params.uname);
 
     const [barisAda] = await pool.query(
-      `SELECT uname FROM ${tabel} WHERE uname = ? LIMIT 1`,
-      [unameParam]
+      'SELECT uname FROM asisten WHERE uname = ? AND peran = ? LIMIT 1',
+      [unameParam, peranDb]
     );
 
     if (barisAda.length === 0) {
@@ -378,7 +380,7 @@ const buatHandlerAnggota = (jenis) => {
     }
 
     const [teleBentrok] = await pool.query(
-      `SELECT uname FROM ${tabel} WHERE id_tele = ? AND uname <> ? LIMIT 1`,
+      'SELECT uname FROM asisten WHERE id_tele = ? AND uname <> ? LIMIT 1',
       [idTele, unameAsli]
     );
 
@@ -390,8 +392,8 @@ const buatHandlerAnggota = (jenis) => {
 
     try {
       await pool.query(
-        `UPDATE ${tabel} SET nama = ?, id_tele = ? WHERE uname = ?`,
-        [nama, idTele, unameAsli]
+        'UPDATE asisten SET nama = ?, id_tele = ? WHERE uname = ? AND peran = ?',
+        [nama, idTele, unameAsli, peranDb]
       );
     } catch (err) {
       if (err.code === 'ER_DUP_ENTRY') {
@@ -418,8 +420,8 @@ const buatHandlerAnggota = (jenis) => {
       await koneksi.beginTransaction();
 
       const [barisAda] = await koneksi.query(
-        `SELECT uname FROM ${tabel} WHERE uname = ? LIMIT 1`,
-        [unameParam]
+        'SELECT uname FROM asisten WHERE uname = ? AND peran = ? LIMIT 1',
+        [unameParam, peranDb]
       );
 
       if (barisAda.length === 0) {
@@ -429,10 +431,17 @@ const buatHandlerAnggota = (jenis) => {
 
       const unameAsli = barisAda[0].uname;
 
+      await koneksi.query(
+        'DELETE FROM pengambilan_harian WHERE penugasan_id IN (SELECT penugasan_id FROM penugasan_hari WHERE uname = ?)',
+        [unameAsli]
+      );
       await koneksi.query('DELETE FROM penugasan_hari WHERE uname = ?', [unameAsli]);
-      await koneksi.query('DELETE FROM pengambilan_harian WHERE uname = ?', [unameAsli]);
       await koneksi.query('DELETE FROM perangkat WHERE uname = ?', [unameAsli]);
-      await koneksi.query(`DELETE FROM ${tabel} WHERE uname = ?`, [unameAsli]);
+      await koneksi.query('DELETE FROM log_broadcast WHERE uname = ?', [unameAsli]);
+      await koneksi.query('DELETE FROM asisten WHERE uname = ? AND peran = ?', [
+        unameAsli,
+        peranDb
+      ]);
       await koneksi.query('DELETE FROM akun WHERE uname = ?', [unameAsli]);
 
       await koneksi.commit();
@@ -450,8 +459,8 @@ const buatHandlerAnggota = (jenis) => {
     const unameParam = ambilTeks(req.params.uname);
 
     const [barisAda] = await pool.query(
-      `SELECT uname FROM ${tabel} WHERE uname = ? LIMIT 1`,
-      [unameParam]
+      'SELECT uname FROM asisten WHERE uname = ? AND peran = ? LIMIT 1',
+      [unameParam, peranDb]
     );
 
     if (barisAda.length === 0) {
@@ -495,11 +504,15 @@ const informasiSaya = async (req, res) => {
   const uname = req.pengguna.uname;
 
   const [barisProfil] = await pool.query(
-    `SELECT uname, nama, id_tele, 'Asisten' AS jenis FROM asisten WHERE uname = ?
-     UNION ALL
-     SELECT uname, nama, id_tele, 'Instruktur' AS jenis FROM instruktur WHERE uname = ?
+    `SELECT
+      uname,
+      nama,
+      id_tele,
+      CASE WHEN peran = 'Asisten Dosen' THEN 'Asisten' ELSE peran END AS jenis
+     FROM asisten
+     WHERE uname = ?
      LIMIT 1`,
-    [uname, uname]
+    [uname]
   );
 
   if (barisProfil.length === 0) {
@@ -509,11 +522,10 @@ const informasiSaya = async (req, res) => {
   const profil = barisProfil[0];
 
   const [barisHari] = await pool.query(
-    `SELECT j.hari
-     FROM penugasan_hari p
-     INNER JOIN jadwal j ON j.id_jadwal = p.id_jadwal
-     WHERE p.uname = ?
-     ORDER BY j.id_jadwal ASC`,
+    `SELECT DISTINCT hari
+     FROM penugasan_hari
+     WHERE uname = ?
+     ORDER BY FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC`,
     [profil.uname]
   );
 
@@ -523,9 +535,10 @@ const informasiSaya = async (req, res) => {
   const berjadwalHariIni = daftarHari.includes(hariIni);
 
   const [barisAmbil] = await pool.query(
-    `SELECT tanggal
-     FROM pengambilan_harian
-     WHERE uname = ? AND tanggal = ?
+    `SELECT pg.tanggal
+     FROM pengambilan_harian pg
+     INNER JOIN penugasan_hari ph ON ph.penugasan_id = pg.penugasan_id
+     WHERE ph.uname = ? AND pg.tanggal = ?
      LIMIT 1`,
     [profil.uname, tanggalHariIni]
   );

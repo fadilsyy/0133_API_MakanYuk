@@ -31,11 +31,8 @@ const parseIdPositif = (nilai) => {
 
 const cariAnggota = async (uname) => {
   const [baris] = await pool.query(
-    `SELECT uname, nama FROM asisten WHERE uname = ?
-     UNION ALL
-     SELECT uname, nama FROM instruktur WHERE uname = ?
-     LIMIT 1`,
-    [uname, uname]
+    'SELECT uname, nama FROM asisten WHERE uname = ? LIMIT 1',
+    [uname]
   );
 
   return baris.length > 0 ? baris[0] : null;
@@ -115,12 +112,11 @@ const daftarLog = async (req, res) => {
   let sql = `SELECT
       l.id_log,
       l.uname,
-      COALESCE(a.nama, i.nama) AS nama,
+      a.nama,
       l.waktu_kirim,
       l.keterangan
     FROM log_broadcast l
-    LEFT JOIN asisten a ON a.uname = l.uname
-    LEFT JOIN instruktur i ON i.uname = l.uname`;
+    LEFT JOIN asisten a ON a.uname = l.uname`;
 
   const parameter = [];
   if (batasWaktu) {
@@ -196,11 +192,10 @@ const ubahLog = async (req, res) => {
     `SELECT
       l.id_log,
       l.uname,
-      COALESCE(a.nama, i.nama) AS nama,
+      a.nama,
       l.waktu_kirim
     FROM log_broadcast l
     LEFT JOIN asisten a ON a.uname = l.uname
-    LEFT JOIN instruktur i ON i.uname = l.uname
     WHERE l.id_log = ?
     LIMIT 1`,
     [idLog]

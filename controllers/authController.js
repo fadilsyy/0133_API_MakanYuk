@@ -14,19 +14,15 @@ const ambilProfilDariBaris = (baris) => {
     };
   }
 
-  if (baris.nama_asisten !== null) {
+  if (baris.nama_asisten !== null && baris.peran_asisten) {
+    if (baris.status_asisten && baris.status_asisten !== 'Aktif') {
+      return null;
+    }
+
     return {
       uname: baris.uname,
       nama: baris.nama_asisten,
-      peran: 'Asisten'
-    };
-  }
-
-  if (baris.nama_instruktur !== null) {
-    return {
-      uname: baris.uname,
-      nama: baris.nama_instruktur,
-      peran: 'Instruktur'
+      peran: baris.peran_asisten === 'Asisten Dosen' ? 'Asisten' : baris.peran_asisten
     };
   }
 
@@ -70,11 +66,11 @@ const login = async (req, res) => {
       adm.nama_admin,
       adm.peran AS peran_admin,
       ast.nama AS nama_asisten,
-      ins.nama AS nama_instruktur
+      ast.peran AS peran_asisten,
+      ast.status AS status_asisten
     FROM akun a
     LEFT JOIN admin adm ON adm.uname = a.uname
     LEFT JOIN asisten ast ON ast.uname = a.uname
-    LEFT JOIN instruktur ins ON ins.uname = a.uname
     WHERE a.uname = ?
     LIMIT 1`,
     [teksUname]
@@ -140,11 +136,11 @@ const refresh = async (req, res) => {
       adm.nama_admin,
       adm.peran AS peran_admin,
       ast.nama AS nama_asisten,
-      ins.nama AS nama_instruktur
+      ast.peran AS peran_asisten,
+      ast.status AS status_asisten
     FROM akun a
     LEFT JOIN admin adm ON adm.uname = a.uname
     LEFT JOIN asisten ast ON ast.uname = a.uname
-    LEFT JOIN instruktur ins ON ins.uname = a.uname
     WHERE a.uname = ?
     LIMIT 1`,
     [payload.uname]
