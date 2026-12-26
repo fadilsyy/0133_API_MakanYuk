@@ -1,4 +1,4 @@
-const asistenModel = require('../models/asistenModel');
+const personModel = require('../models/personModel');
 const logModel = require('../models/logModel');
 const AppError = require('../utils/appError');
 const {
@@ -40,8 +40,7 @@ const daftarLog = async (query = {}) => {
     batasWaktu = batasBulanLaluWIB(angkaBulan);
   }
 
-  const q = ambilTeks(query.q);
-  return logModel.daftarLog({ batasWaktu, q });
+  return logModel.daftarLog({ batasWaktu, q: ambilTeks(query.q) });
 };
 
 const tambahLog = async (tubuh = {}) => {
@@ -55,7 +54,7 @@ const tambahLog = async (tubuh = {}) => {
     keterangan: hasilKet.pesan
   });
 
-  const anggota = await asistenModel.cariAnggotaByUname(uname);
+  const anggota = await personModel.cariPenerimaByUname(uname);
   if (!anggota) {
     throw new AppError(400, 'Data tidak valid', {
       uname: 'Uname bukan Asisten atau Instruktur yang terdaftar'
@@ -69,13 +68,14 @@ const tambahLog = async (tubuh = {}) => {
   }
 
   const idLog = await logModel.tambahLog({
-    uname: anggota.uname,
+    personId: anggota.person_id,
     waktuKirim,
     keterangan: hasilKet.nilai
   });
 
   return {
     id_log: idLog,
+    person_id: anggota.person_id,
     uname: anggota.uname,
     nama: anggota.nama,
     waktu_kirim: waktuKirim,
@@ -105,6 +105,7 @@ const ubahLog = async (idInput, tubuh = {}) => {
 
   return {
     id_log: logAda.id_log,
+    person_id: logAda.person_id,
     uname: logAda.uname,
     nama: logAda.nama,
     waktu_kirim: logAda.waktu_kirim,

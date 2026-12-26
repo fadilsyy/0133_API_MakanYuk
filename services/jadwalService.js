@@ -1,5 +1,5 @@
 const { denganTransaksi } = require('../config/db');
-const asistenModel = require('../models/asistenModel');
+const personModel = require('../models/personModel');
 const periodeModel = require('../models/periodeModel');
 const matakuliahModel = require('../models/matakuliahModel');
 const jadwalModel = require('../models/jadwalModel');
@@ -15,7 +15,7 @@ const {
   ambilTeks,
   validasiUname,
   validasiHari,
-  validasiMatakuliahId,
+  validasiKodeMk,
   validasiPeriodeId,
   validasiSemester,
   validasiTahunAjaran,
@@ -25,7 +25,7 @@ const {
 const tanganiErrorDuplikatJadwal = (err, pesanHari) => {
   const duplikatUnik =
     err.code === 'ER_DUP_ENTRY' &&
-    err.message.includes('uq_penugasan_uname_mk_hari_periode');
+    err.message.includes('uq_penugasan_person_mk_hari_periode');
   const duplikatTrigger =
     (err.code === 'ER_SIGNAL_EXCEPTION' || err.errno === 1644) &&
     err.message.includes('Duplikasi hari mengajar');
@@ -77,7 +77,7 @@ const daftarJadwal = async (query = {}) => {
 const tambahJadwal = async (tubuh = {}) => {
   const uname = ambilTeks(tubuh.uname);
   const hari = ambilTeks(tubuh.hari);
-  const matakuliahId = ambilTeks(tubuh.matakuliah_id);
+  const kodeMk = ambilTeks(tubuh.kode_mk);
   const periodeIdInput = ambilTeks(tubuh.periode_id);
   const semesterInput = ambilTeks(tubuh.semester);
   const tahunAjaranInput = ambilTeks(tubuh.tahun_ajaran);
@@ -85,7 +85,7 @@ const tambahJadwal = async (tubuh = {}) => {
   const petaKesalahan = {
     uname: validasiUname(uname),
     hari: validasiHari(hari),
-    matakuliah_id: validasiMatakuliahId(matakuliahId),
+    kode_mk: validasiKodeMk(kodeMk),
     periode_id: validasiPeriodeId(periodeIdInput),
     semester: validasiSemester(semesterInput),
     tahun_ajaran: validasiTahunAjaran(tahunAjaranInput)
@@ -103,8 +103,8 @@ const tambahJadwal = async (tubuh = {}) => {
   validasiAtauLempar(petaKesalahan);
 
   const [anggota, matakuliah] = await Promise.all([
-    asistenModel.cariAnggotaByUname(uname),
-    matakuliahModel.cariById(matakuliahId)
+    personModel.cariPenerimaByUname(uname),
+    matakuliahModel.cariByKode(kodeMk)
   ]);
 
   if (!anggota) {
@@ -121,7 +121,7 @@ const tambahJadwal = async (tubuh = {}) => {
 
   if (!matakuliah) {
     throw new AppError(400, 'Data tidak valid', {
-      matakuliah_id: 'Mata kuliah tidak ditemukan'
+      kode_mk: 'Mata kuliah tidak ditemukan'
     });
   }
 
@@ -152,8 +152,8 @@ const tambahJadwal = async (tubuh = {}) => {
 
       const duplikat = await jadwalModel.cekDuplikat(
         {
-          uname: anggota.uname,
-          matakuliahId: matakuliah.matakuliah_id,
+          personId: anggota.person_id,
+          kodeMk: matakuliah.kode_mk,
           hari,
           periodeId: periode.periode_id
         },
@@ -171,13 +171,13 @@ const tambahJadwal = async (tubuh = {}) => {
         throw new AppError(422, 'Kapasitas penugasan_id sudah penuh');
       }
 
-      penugasanId = `PH-${String(nomorBaru).padStart(3, '0')}`;
+      penugasanId = `PN-${String(nomorBaru).padStart(3, '0')}`;
 
       await jadwalModel.tambahJadwal(
         {
           penugasanId,
-          uname: anggota.uname,
-          matakuliahId: matakuliah.matakuliah_id,
+          personId: anggota.person_id,
+          kodeMk: matakuliah.kode_mk,
           periodeId: periode.periode_id,
           hari,
           createdAt
@@ -192,10 +192,10 @@ const tambahJadwal = async (tubuh = {}) => {
 
   return {
     penugasan_id: penugasanId,
+    person_id: anggota.person_id,
     uname: anggota.uname,
     nama: anggota.nama,
     jenis: petakanPeranPublik(anggota.peran),
-    matakuliah_id: matakuliah.matakuliah_id,
     kode_mk: matakuliah.kode_mk,
     nama_matakuliah: matakuliah.nama_matakuliah,
     hari,
@@ -210,8 +210,8 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
   const unameParam = ambilTeks(unameInput);
   const hariLamaParam = ambilTeks(hariLamaInput);
   const hariBaru = ambilTeks(tubuh.hari);
-  const matakuliahIdFilter = ambilTeks(tubuh.matakuliah_id || query.matakuliah_id);
-  const matakuliahIdBaru = ambilTeks(tubuh.matakuliah_id_baru);
+  const kodeMkFilter = ambilTeks(tubuh.kode_mk || query.kode_mk);
+  const kodeMkBaru = ambilTeks(tubuh.kode_mk_baru);
   const periodeIdFilter = ambilTeks(tubuh.periode_id || query.periode_id);
 
   if (!DAFTAR_HARI.includes(hariLamaParam)) {
@@ -220,15 +220,15 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
 
   validasiAtauLempar({
     hari: validasiHari(hariBaru),
-    matakuliah_id: matakuliahIdFilter ? validasiMatakuliahId(matakuliahIdFilter) : null,
-    matakuliah_id_baru: matakuliahIdBaru ? validasiMatakuliahId(matakuliahIdBaru) : null,
+    kode_mk: kodeMkFilter ? validasiKodeMk(kodeMkFilter) : null,
+    kode_mk_baru: kodeMkBaru ? validasiKodeMk(kodeMkBaru, 'Kode mata kuliah baru') : null,
     periode_id: validasiPeriodeId(periodeIdFilter)
   });
 
   const jadwalLama = await jadwalModel.cariJadwalSpesifik({
     uname: unameParam,
     hari: hariLamaParam,
-    matakuliahId: matakuliahIdFilter,
+    kodeMk: kodeMkFilter,
     periodeId: periodeIdFilter
   });
 
@@ -237,26 +237,25 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
   }
 
   let targetMk = {
-    matakuliah_id: jadwalLama.matakuliah_id,
     kode_mk: jadwalLama.kode_mk,
     nama_matakuliah: jadwalLama.nama_matakuliah
   };
 
-  if (matakuliahIdBaru && matakuliahIdBaru !== jadwalLama.matakuliah_id) {
-    const mkBaru = await matakuliahModel.cariById(matakuliahIdBaru);
+  if (kodeMkBaru && kodeMkBaru !== jadwalLama.kode_mk) {
+    const mkBaru = await matakuliahModel.cariByKode(kodeMkBaru);
     if (!mkBaru) {
       throw new AppError(400, 'Data tidak valid', {
-        matakuliah_id_baru: 'Mata kuliah baru tidak ditemukan'
+        kode_mk_baru: 'Mata kuliah baru tidak ditemukan'
       });
     }
 
     targetMk = mkBaru;
   }
 
-  if (hariBaru !== jadwalLama.hari || targetMk.matakuliah_id !== jadwalLama.matakuliah_id) {
+  if (hariBaru !== jadwalLama.hari || targetMk.kode_mk !== jadwalLama.kode_mk) {
     const duplikat = await jadwalModel.cekDuplikat({
-      uname: jadwalLama.uname,
-      matakuliahId: targetMk.matakuliah_id,
+      personId: jadwalLama.person_id,
+      kodeMk: targetMk.kode_mk,
       hari: hariBaru,
       periodeId: jadwalLama.periode_id,
       kecualikanPenugasanId: jadwalLama.penugasan_id
@@ -271,7 +270,7 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
     try {
       await jadwalModel.ubahJadwal(jadwalLama.penugasan_id, {
         hari: hariBaru,
-        matakuliahId: targetMk.matakuliah_id
+        kodeMk: targetMk.kode_mk
       });
     } catch (err) {
       tanganiErrorDuplikatJadwal(
@@ -284,10 +283,10 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
 
   return {
     penugasan_id: jadwalLama.penugasan_id,
+    person_id: jadwalLama.person_id,
     uname: jadwalLama.uname,
     nama: jadwalLama.nama,
     jenis: jadwalLama.jenis,
-    matakuliah_id: targetMk.matakuliah_id,
     kode_mk: targetMk.kode_mk,
     nama_matakuliah: targetMk.nama_matakuliah,
     hari: hariBaru,
@@ -300,7 +299,7 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
 const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
   const unameParam = ambilTeks(unameInput);
   const hariParam = ambilTeks(hariInput);
-  const matakuliahId = ambilTeks(query.matakuliah_id || tubuh.matakuliah_id);
+  const kodeMk = ambilTeks(query.kode_mk || tubuh.kode_mk);
   const periodeIdParam = ambilTeks(query.periode_id || tubuh.periode_id);
 
   if (!DAFTAR_HARI.includes(hariParam)) {
@@ -308,7 +307,7 @@ const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
   }
 
   validasiAtauLempar({
-    matakuliah_id: matakuliahId ? validasiMatakuliahId(matakuliahId) : null,
+    kode_mk: kodeMk ? validasiKodeMk(kodeMk) : null,
     periode_id: validasiPeriodeId(periodeIdParam)
   });
 
@@ -321,7 +320,7 @@ const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
   const daftarTarget = await jadwalModel.daftarTargetHapus({
     uname: unameParam,
     hari: hariParam,
-    matakuliahId,
+    kodeMk,
     periodeId: periodeIdTarget
   });
 

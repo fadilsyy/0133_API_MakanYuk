@@ -3,7 +3,7 @@ const seedPeriodeAkademik = require('./periodeAkademikSeed');
 const seedMatakuliah = require('./matakuliahSeed');
 const seedAdmin = require('./adminSeed');
 const seedAsisten = require('./asistenSeed');
-const seedPenugasanHari = require('./penugasanHariSeed');
+const seedPenugasan = require('./penugasanSeed');
 const seedPerangkat = require('./perangkatSeed');
 const seedPengambilanHarian = require('./pengambilanHarianSeed');
 const seedLogBroadcast = require('./logBroadcastSeed');
@@ -14,7 +14,7 @@ const REGISTRY_SEED = {
   matakuliah: seedMatakuliah,
   admin: seedAdmin,
   asisten: seedAsisten,
-  penugasan_hari: seedPenugasanHari,
+  penugasan: seedPenugasan,
   perangkat: seedPerangkat,
   pengambilan_harian: seedPengambilanHarian,
   log_broadcast: seedLogBroadcast
@@ -26,7 +26,7 @@ const URUTAN_SEED = [
   'matakuliah',
   'admin',
   'asisten',
-  'penugasan_hari',
+  'penugasan',
   'perangkat',
   'pengambilan_harian',
   'log_broadcast'
@@ -34,7 +34,7 @@ const URUTAN_SEED = [
 
 const ALIAS_SEED = {
   periode: 'periode_akademik',
-  penugasan: 'penugasan_hari',
+  penugasan_hari: 'penugasan',
   pengambilan: 'pengambilan_harian',
   log: 'log_broadcast'
 };

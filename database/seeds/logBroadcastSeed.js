@@ -31,7 +31,10 @@ const seedLogBroadcast = async () => {
   }
 
   const [penerima] = await pool.query(
-    'SELECT uname FROM asisten ORDER BY uname ASC'
+    `SELECT person_id
+     FROM person
+     WHERE jenis_personel IN ('Asisten Dosen', 'Instruktur')
+     ORDER BY person_id ASC`
   );
   if (penerima.length === 0) {
     throw new Error('Dependensi belum terpenuhi: jalankan seed asisten terlebih dahulu.');
@@ -47,7 +50,7 @@ const seedLogBroadcast = async () => {
     }
 
     barisLog.push([
-      penerima[i % penerima.length].uname,
+      penerima[i % penerima.length].person_id,
       formatWaktuWIB(waktuAcak),
       CONTOH_KETERANGAN[Math.floor(Math.random() * CONTOH_KETERANGAN.length)]
     ]);
@@ -58,7 +61,7 @@ const seedLogBroadcast = async () => {
   }
 
   await pool.query(
-    'INSERT INTO log_broadcast (uname, waktu_kirim, keterangan) VALUES ?',
+    'INSERT INTO log_broadcast (person_id, waktu_kirim, keterangan) VALUES ?',
     [barisLog]
   );
 

@@ -175,14 +175,18 @@ const validasiHari = (nilai) => {
   return null;
 };
 
-const validasiMatakuliahId = (nilai) => {
-  const pesanWajib = wajibIsi(nilai, 'ID mata kuliah');
-  if (pesanWajib) {
-    return pesanWajib;
+const validasiKodeMk = (nilai, label = 'Kode mata kuliah') => {
+  const bersih = bersihkanTeks(nilai);
+  const pesanDasar =
+    wajibIsi(bersih, label) ||
+    panjangMinimal(bersih, 2, label) ||
+    panjangMaksimal(bersih, 15, label);
+  if (pesanDasar) {
+    return pesanDasar;
   }
 
-  if (!/^MK-\d{3}$/.test(bersihkanTeks(nilai))) {
-    return 'Format ID mata kuliah harus MK-001';
+  if (!/^[A-Za-z0-9._-]+$/.test(bersih) || /--|\.\./.test(bersih)) {
+    return `${label} hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung tanpa -- atau ..`;
   }
 
   return null;
@@ -325,7 +329,7 @@ module.exports = {
   validasiIdTele,
   validasiStatus,
   validasiHari,
-  validasiMatakuliahId,
+  validasiKodeMk,
   validasiPeriodeId,
   validasiSemester,
   validasiTahunAjaran,

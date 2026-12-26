@@ -24,14 +24,25 @@ const DATA_PERANGKAT = [
 ];
 
 const seedPerangkat = async () => {
-  const [[akun]] = await pool.query('SELECT COUNT(*) AS jumlah FROM asisten');
-  if (Number(akun.jumlah) === 0) {
+  const [daftarPerson] = await pool.query(
+    "SELECT person_id, uname FROM person WHERE jenis_personel IN ('Asisten Dosen', 'Instruktur')"
+  );
+  if (daftarPerson.length === 0) {
     throw new Error('Dependensi belum terpenuhi: jalankan seed asisten terlebih dahulu.');
   }
 
+  const petaPersonId = new Map(daftarPerson.map((p) => [p.uname, p.person_id]));
+  const baris = DATA_PERANGKAT.map(([uname, fcmToken]) => {
+    const personId = petaPersonId.get(uname);
+    if (!personId) {
+      throw new Error(`Akun penerima '${uname}' belum ada di tabel person.`);
+    }
+    return [fcmToken, personId];
+  });
+
   const [hasil] = await pool.query(
-    'INSERT IGNORE INTO perangkat (uname, fcm_token) VALUES ?',
-    [DATA_PERANGKAT]
+    'INSERT IGNORE INTO perangkat (fcm_token, person_id) VALUES ?',
+    [baris]
   );
 
   const ditambahkan = hasil.affectedRows;

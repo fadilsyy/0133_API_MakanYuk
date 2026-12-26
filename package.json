@@ -14,7 +14,7 @@
     "seed:matakuliah": "node database/seed.js matakuliah",
     "seed:admin": "node database/seed.js admin",
     "seed:asisten": "node database/seed.js asisten",
-    "seed:penugasan": "node database/seed.js penugasan_hari",
+    "seed:penugasan": "node database/seed.js penugasan",
     "seed:perangkat": "node database/seed.js perangkat",
     "seed:pengambilan": "node database/seed.js pengambilan_harian",
     "seed:log": "node database/seed.js log_broadcast"

@@ -14,12 +14,13 @@ END`;
 const daftarLog = async ({ batasWaktu, q }, koneksi = pool) => {
   let sql = `SELECT
       l.id_log,
-      l.uname,
-      a.nama,
+      l.person_id,
+      p.uname,
+      p.nama,
       l.waktu_kirim,
       l.keterangan
     FROM log_broadcast l
-    LEFT JOIN asisten a ON a.uname = l.uname`;
+    LEFT JOIN person p ON p.person_id = l.person_id`;
 
   const kondisi = [];
   const parameter = [];
@@ -31,7 +32,7 @@ const daftarLog = async ({ batasWaktu, q }, koneksi = pool) => {
 
   if (q) {
     const pola = buatPolaLike(q);
-    kondisi.push(`(l.uname LIKE ? OR a.nama LIKE ? OR ${EKSPRESI_HARI_SQL} LIKE ?)`);
+    kondisi.push(`(p.uname LIKE ? OR p.nama LIKE ? OR ${EKSPRESI_HARI_SQL} LIKE ?)`);
     parameter.push(pola, pola, pola);
   }
 
@@ -58,12 +59,13 @@ const cariDetailById = async (idLog, koneksi = pool) => {
   const [baris] = await koneksi.query(
     `SELECT
       l.id_log,
-      l.uname,
-      a.nama,
+      l.person_id,
+      p.uname,
+      p.nama,
       l.waktu_kirim,
       l.keterangan
     FROM log_broadcast l
-    LEFT JOIN asisten a ON a.uname = l.uname
+    LEFT JOIN person p ON p.person_id = l.person_id
     WHERE l.id_log = ?
     LIMIT 1`,
     [idLog]
@@ -72,10 +74,10 @@ const cariDetailById = async (idLog, koneksi = pool) => {
   return baris.length > 0 ? baris[0] : null;
 };
 
-const tambahLog = async ({ uname, waktuKirim, keterangan }, koneksi = pool) => {
+const tambahLog = async ({ personId, waktuKirim, keterangan }, koneksi = pool) => {
   const [hasil] = await koneksi.query(
-    'INSERT INTO log_broadcast (uname, waktu_kirim, keterangan) VALUES (?, ?, ?)',
-    [uname, waktuKirim, keterangan]
+    'INSERT INTO log_broadcast (person_id, waktu_kirim, keterangan) VALUES (?, ?, ?)',
+    [personId, waktuKirim, keterangan]
   );
 
   return hasil.insertId;
@@ -99,23 +101,23 @@ const hapusById = async (idLog, koneksi = pool) => {
   return hasil.affectedRows;
 };
 
-const hapusByUname = async (uname, koneksi = pool) => {
+const hapusByPersonId = async (personId, koneksi = pool) => {
   const [hasil] = await koneksi.query(
-    'DELETE FROM log_broadcast WHERE uname = ?',
-    [uname]
+    'DELETE FROM log_broadcast WHERE person_id = ?',
+    [personId]
   );
 
   return hasil.affectedRows;
 };
 
-const adaTransaksiBaruByUname = async (
-  uname,
+const adaTransaksiBaruByPersonId = async (
+  personId,
   batasDuaBelasBulan,
   koneksi = pool
 ) => {
   const [baris] = await koneksi.query(
-    'SELECT id_log FROM log_broadcast WHERE uname = ? AND waktu_kirim > ? LIMIT 1',
-    [uname, batasDuaBelasBulan]
+    'SELECT id_log FROM log_broadcast WHERE person_id = ? AND waktu_kirim > ? LIMIT 1',
+    [personId, batasDuaBelasBulan]
   );
 
   return baris.length > 0;
@@ -137,7 +139,7 @@ module.exports = {
   tambahLog,
   ubahKeterangan,
   hapusById,
-  hapusByUname,
-  adaTransaksiBaruByUname,
+  hapusByPersonId,
+  adaTransaksiBaruByPersonId,
   hapusLogSebelum
 };

@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-const akunModel = require('../models/akunModel');
+const personModel = require('../models/personModel');
 const AppError = require('../utils/appError');
 const { petakanPeranPublik } = require('../utils/peran');
 const {
@@ -12,31 +12,16 @@ const {
 } = require('../utils/validasi');
 
 const ambilProfilDariBaris = (baris) => {
-  if (!baris) {
+  if (!baris || baris.status !== 'Aktif') {
     return null;
   }
 
-  if (baris.peran_admin) {
-    return {
-      uname: baris.uname,
-      nama: baris.nama_admin,
-      peran: baris.peran_admin
-    };
-  }
-
-  if (baris.nama_asisten !== null && baris.peran_asisten) {
-    if (baris.status_asisten && baris.status_asisten !== 'Aktif') {
-      return null;
-    }
-
-    return {
-      uname: baris.uname,
-      nama: baris.nama_asisten,
-      peran: petakanPeranPublik(baris.peran_asisten)
-    };
-  }
-
-  return null;
+  return {
+    person_id: baris.person_id,
+    uname: baris.uname,
+    nama: baris.nama,
+    peran: petakanPeranPublik(baris.jenis_personel)
+  };
 };
 
 const buatToken = ({ uname, peran }, tipe, rahasia, masaBerlaku) => {
@@ -52,7 +37,7 @@ const login = async (tubuh = {}) => {
     password: wajibIsi(password, 'Password')
   });
 
-  const baris = await akunModel.cariProfilLogin(uname);
+  const baris = await personModel.cariLoginByUname(uname);
   const profil = ambilProfilDariBaris(baris);
   if (!profil) {
     throw new AppError(401, 'Uname atau password salah');
@@ -95,7 +80,7 @@ const refresh = async (tubuh = {}) => {
     throw new AppError(401, 'Refresh token tidak valid');
   }
 
-  const baris = await akunModel.cariProfilTanpaPass(payload.uname);
+  const baris = await personModel.cariProfilByUname(payload.uname);
   const profil = ambilProfilDariBaris(baris);
   if (!profil) {
     throw new AppError(401, 'Akun tidak ditemukan atau tidak aktif');

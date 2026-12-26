@@ -8,76 +8,90 @@ CREATE DATABASE IF NOT EXISTS makanyuk
 USE makanyuk;
 
 -- ============================================================================
--- 9 Tabel Utama & Pendukung (Revisi ERD: periode_akademik & matakuliah)
+-- 7 Tabel Utama & Pendukung (Final ERD-Revisi)
+-- Catatan anti-error #1901: kolom FK anak dengan ON UPDATE CASCADE tidak diberi
+-- CHECK constraint tersendiri; validasi format ditegakkan di PK tabel induk.
 -- ============================================================================
 
-CREATE TABLE IF NOT EXISTS akun (
+CREATE TABLE IF NOT EXISTS person (
+  person_id CHAR(6) NOT NULL,
   uname VARCHAR(15) NOT NULL,
   pass VARCHAR(255) NOT NULL,
-  PRIMARY KEY (uname),
-  CONSTRAINT chk_akun_uname CHECK (
+  nama VARCHAR(50) NOT NULL,
+  jenis_personel ENUM('Super Admin', 'Admin', 'Asisten Dosen', 'Instruktur') NOT NULL,
+  no_tlpn VARCHAR(15) NULL,
+  alamat VARCHAR(255) NULL,
+  id_tele VARCHAR(20) NULL,
+  status ENUM('Aktif', 'Nonaktif') NOT NULL DEFAULT 'Aktif',
+  PRIMARY KEY (person_id),
+  UNIQUE KEY uq_person_uname (uname),
+  UNIQUE KEY uq_person_no_tlpn (no_tlpn),
+  UNIQUE KEY uq_person_id_tele (id_tele),
+  INDEX idx_person_jenis_status (jenis_personel, status),
+  CONSTRAINT chk_person_id CHECK (
+    person_id = TRIM(person_id)
+    AND CHAR_LENGTH(person_id) = 6
+    AND person_id REGEXP '^PS-[0-9]{3}$'
+  ),
+  CONSTRAINT chk_person_uname CHECK (
     uname = TRIM(uname)
     AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
     AND uname REGEXP '^[A-Za-z0-9._-]+$'
     AND uname NOT REGEXP '--|\\.\\.'
   ),
-  CONSTRAINT chk_akun_pass_bcrypt CHECK (
+  CONSTRAINT chk_person_pass_bcrypt CHECK (
     CHAR_LENGTH(pass) = 60
     AND pass REGEXP '^\\$2[aby]\\$(1[0-9]|2[0-9]|3[01])\\$[./A-Za-z0-9]{53}$'
-  )
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS admin (
-  uname VARCHAR(15) NOT NULL,
-  nama_admin VARCHAR(50) NOT NULL,
-  no_tlpn VARCHAR(15) NOT NULL,
-  alamat VARCHAR(255) NOT NULL,
-  peran ENUM('Super Admin', 'Admin') NOT NULL,
-  PRIMARY KEY (uname),
-  UNIQUE KEY uq_admin_no_tlpn (no_tlpn),
-  CONSTRAINT fk_admin_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT chk_admin_nama CHECK (
-    nama_admin = TRIM(nama_admin)
-    AND CHAR_LENGTH(nama_admin) BETWEEN 2 AND 50
-    AND nama_admin REGEXP '^[[:alpha:]][[:alnum:] .,-]{1,49}$'
-    AND nama_admin NOT REGEXP '--'
   ),
-  CONSTRAINT chk_admin_no_tlpn CHECK (
-    no_tlpn = TRIM(no_tlpn)
-    AND CHAR_LENGTH(no_tlpn) BETWEEN 10 AND 15
-    AND no_tlpn REGEXP '^(\\+62|62|0)[0-9]{8,14}$'
-  ),
-  CONSTRAINT chk_admin_alamat CHECK (
-    alamat = TRIM(alamat)
-    AND CHAR_LENGTH(alamat) BETWEEN 5 AND 255
-    AND alamat REGEXP '^[[:alnum:]][[:alnum:] .,/()#-]{4,254}$'
-    AND alamat NOT REGEXP '--|/\\*|\\*/'
-  ),
-  CONSTRAINT chk_admin_peran CHECK (peran IN ('Super Admin', 'Admin'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS asisten (
-  uname VARCHAR(15) NOT NULL,
-  nama VARCHAR(50) NOT NULL,
-  id_tele VARCHAR(20) NOT NULL,
-  peran ENUM('Asisten Dosen', 'Instruktur') NOT NULL,
-  status ENUM('Aktif', 'Nonaktif') NOT NULL DEFAULT 'Aktif',
-  PRIMARY KEY (uname),
-  UNIQUE KEY uq_asisten_id_tele (id_tele),
-  CONSTRAINT fk_asisten_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT chk_asisten_nama CHECK (
+  CONSTRAINT chk_person_nama CHECK (
     nama = TRIM(nama)
     AND CHAR_LENGTH(nama) BETWEEN 2 AND 50
     AND nama REGEXP '^[[:alpha:]][[:alnum:] .,-]{1,49}$'
     AND nama NOT REGEXP '--'
   ),
-  CONSTRAINT chk_asisten_id_tele CHECK (
-    id_tele = TRIM(id_tele)
-    AND CHAR_LENGTH(id_tele) BETWEEN 5 AND 20
-    AND id_tele REGEXP '^([0-9]{5,20}|@?[A-Za-z][A-Za-z0-9_]{4,19})$'
+  CONSTRAINT chk_person_no_tlpn CHECK (
+    no_tlpn IS NULL
+    OR (
+      no_tlpn = TRIM(no_tlpn)
+      AND CHAR_LENGTH(no_tlpn) BETWEEN 10 AND 15
+      AND no_tlpn REGEXP '^(\\+62|62|0)[0-9]{8,14}$'
+    )
   ),
-  CONSTRAINT chk_asisten_peran CHECK (peran IN ('Asisten Dosen', 'Instruktur')),
-  CONSTRAINT chk_asisten_status CHECK (status IN ('Aktif', 'Nonaktif'))
+  CONSTRAINT chk_person_alamat CHECK (
+    alamat IS NULL
+    OR (
+      alamat = TRIM(alamat)
+      AND CHAR_LENGTH(alamat) BETWEEN 5 AND 255
+      AND alamat REGEXP '^[[:alnum:]][[:alnum:] .,/()#-]{4,254}$'
+      AND alamat NOT REGEXP '--|/\\*|\\*/'
+    )
+  ),
+  CONSTRAINT chk_person_id_tele CHECK (
+    id_tele IS NULL
+    OR (
+      id_tele = TRIM(id_tele)
+      AND CHAR_LENGTH(id_tele) BETWEEN 5 AND 20
+      AND id_tele REGEXP '^([0-9]{5,20}|@?[A-Za-z][A-Za-z0-9_]{4,19})$'
+    )
+  ),
+  CONSTRAINT chk_person_jenis CHECK (
+    jenis_personel IN ('Super Admin', 'Admin', 'Asisten Dosen', 'Instruktur')
+  ),
+  CONSTRAINT chk_person_status CHECK (status IN ('Aktif', 'Nonaktif')),
+  CONSTRAINT chk_person_atribut_peran CHECK (
+    (
+      jenis_personel IN ('Super Admin', 'Admin')
+      AND no_tlpn IS NOT NULL
+      AND alamat IS NOT NULL
+      AND id_tele IS NULL
+    )
+    OR (
+      jenis_personel IN ('Asisten Dosen', 'Instruktur')
+      AND id_tele IS NOT NULL
+      AND no_tlpn IS NULL
+      AND alamat IS NULL
+    )
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS periode_akademik (
@@ -100,16 +114,9 @@ CREATE TABLE IF NOT EXISTS periode_akademik (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS matakuliah (
-  matakuliah_id CHAR(6) NOT NULL,
   kode_mk VARCHAR(15) NOT NULL,
   nama_matakuliah VARCHAR(100) NOT NULL,
-  PRIMARY KEY (matakuliah_id),
-  UNIQUE KEY uq_matakuliah_kode_mk (kode_mk),
-  CONSTRAINT chk_matakuliah_id CHECK (
-    matakuliah_id = TRIM(matakuliah_id)
-    AND CHAR_LENGTH(matakuliah_id) = 6
-    AND matakuliah_id REGEXP '^MK-[0-9]{3}$'
-  ),
+  PRIMARY KEY (kode_mk),
   CONSTRAINT chk_matakuliah_kode_mk CHECK (
     kode_mk = TRIM(kode_mk)
     AND CHAR_LENGTH(kode_mk) BETWEEN 2 AND 15
@@ -124,25 +131,25 @@ CREATE TABLE IF NOT EXISTS matakuliah (
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS penugasan_hari (
+CREATE TABLE IF NOT EXISTS penugasan (
   penugasan_id CHAR(6) NOT NULL,
-  uname VARCHAR(15) NOT NULL,
-  matakuliah_id CHAR(6) NOT NULL,
+  person_id CHAR(6) NOT NULL,
+  kode_mk VARCHAR(15) NOT NULL,
   periode_id CHAR(6) NOT NULL,
   hari ENUM('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (penugasan_id),
-  UNIQUE KEY uq_penugasan_uname_mk_hari_periode (uname, matakuliah_id, hari, periode_id),
+  UNIQUE KEY uq_penugasan_person_mk_hari_periode (person_id, kode_mk, hari, periode_id),
   INDEX idx_penugasan_periode_hari (periode_id, hari),
-  INDEX idx_penugasan_matakuliah (matakuliah_id),
+  INDEX idx_penugasan_kode_mk (kode_mk),
   INDEX idx_penugasan_created_at (created_at),
-  CONSTRAINT fk_penugasan_asisten FOREIGN KEY (uname) REFERENCES asisten(uname) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT fk_penugasan_matakuliah FOREIGN KEY (matakuliah_id) REFERENCES matakuliah(matakuliah_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_penugasan_person FOREIGN KEY (person_id) REFERENCES person(person_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_penugasan_matakuliah FOREIGN KEY (kode_mk) REFERENCES matakuliah(kode_mk) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_penugasan_periode FOREIGN KEY (periode_id) REFERENCES periode_akademik(periode_id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT chk_penugasan_id CHECK (
     penugasan_id = TRIM(penugasan_id)
     AND CHAR_LENGTH(penugasan_id) = 6
-    AND penugasan_id REGEXP '^PH-[0-9]{3}$'
+    AND penugasan_id REGEXP '^PN-[0-9]{3}$'
   ),
   CONSTRAINT chk_penugasan_hari CHECK (hari IN ('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu')),
   CONSTRAINT chk_penugasan_created_at CHECK (
@@ -152,14 +159,15 @@ CREATE TABLE IF NOT EXISTS penugasan_hari (
 
 CREATE TABLE IF NOT EXISTS pengambilan_harian (
   pengambilan_id CHAR(6) NOT NULL,
-  uname VARCHAR(15) NOT NULL,
+  person_id CHAR(6) NOT NULL,
   periode_id CHAR(6) NOT NULL,
   tanggal DATE NOT NULL,
+  waktu_ambil TIME NOT NULL,
   PRIMARY KEY (pengambilan_id),
-  UNIQUE KEY uq_pengambilan_uname_tanggal (uname, tanggal),
+  UNIQUE KEY uq_pengambilan_person_tanggal (person_id, tanggal),
   INDEX idx_pengambilan_harian_tanggal (tanggal),
   INDEX idx_pengambilan_harian_periode (periode_id),
-  CONSTRAINT fk_pengambilan_asisten FOREIGN KEY (uname) REFERENCES asisten(uname) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_pengambilan_person FOREIGN KEY (person_id) REFERENCES person(person_id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_pengambilan_periode FOREIGN KEY (periode_id) REFERENCES periode_akademik(periode_id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT chk_pengambilan_id CHECK (
     pengambilan_id = TRIM(pengambilan_id)
@@ -172,11 +180,11 @@ CREATE TABLE IF NOT EXISTS pengambilan_harian (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS perangkat (
-  uname VARCHAR(15) NOT NULL,
   fcm_token VARCHAR(255) NOT NULL,
+  person_id CHAR(6) NOT NULL,
   PRIMARY KEY (fcm_token),
-  INDEX idx_perangkat_uname (uname),
-  CONSTRAINT fk_perangkat_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE CASCADE ON UPDATE CASCADE,
+  INDEX idx_perangkat_person (person_id),
+  CONSTRAINT fk_perangkat_person FOREIGN KEY (person_id) REFERENCES person(person_id) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT chk_perangkat_fcm_token CHECK (
     fcm_token = TRIM(fcm_token)
     AND CHAR_LENGTH(fcm_token) BETWEEN 20 AND 255
@@ -186,13 +194,13 @@ CREATE TABLE IF NOT EXISTS perangkat (
 
 CREATE TABLE IF NOT EXISTS log_broadcast (
   id_log INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  uname VARCHAR(15) NOT NULL,
+  person_id CHAR(6) NOT NULL,
   waktu_kirim DATETIME NOT NULL,
   keterangan VARCHAR(255) NULL,
   PRIMARY KEY (id_log),
   INDEX idx_log_broadcast_waktu_kirim (waktu_kirim),
-  INDEX idx_log_broadcast_uname (uname),
-  CONSTRAINT fk_log_broadcast_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE RESTRICT ON UPDATE CASCADE,
+  INDEX idx_log_broadcast_person (person_id),
+  CONSTRAINT fk_log_broadcast_person FOREIGN KEY (person_id) REFERENCES person(person_id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT chk_log_waktu_kirim CHECK (
     waktu_kirim BETWEEN '2024-01-01 00:00:00' AND '2100-12-31 23:59:59'
   ),
@@ -208,85 +216,82 @@ CREATE TABLE IF NOT EXISTS log_broadcast (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
--- Trigger Integritas Referensial, Disjoint Role & Anti-Eskalasi (MySQL 8.0+)
+-- Triggers (Proteksi Super Admin Tunggal, Anti-Duplikasi, Retensi 12 Bulan)
 -- ============================================================================
 
 DELIMITER $$
 
--- Trigger kunci PK induk dihapus agar ON UPDATE CASCADE dapat berjalan di MySQL
-DROP TRIGGER IF EXISTS trg_akun_bu_keamanan$$
-
-DROP TRIGGER IF EXISTS trg_akun_bd_keamanan$$
-CREATE TRIGGER trg_akun_bd_keamanan
-BEFORE DELETE ON akun
+DROP TRIGGER IF EXISTS trg_person_bi_keamanan$$
+CREATE TRIGGER trg_person_bi_keamanan
+BEFORE INSERT ON person
 FOR EACH ROW
 BEGIN
-  IF EXISTS (SELECT 1 FROM admin WHERE uname = OLD.uname AND peran = 'Super Admin') THEN
+  IF NEW.jenis_personel = 'Super Admin'
+     AND EXISTS (SELECT 1 FROM person WHERE jenis_personel = 'Super Admin') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hanya boleh ada satu akun Super Admin';
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_person_bu_keamanan$$
+CREATE TRIGGER trg_person_bu_keamanan
+BEFORE UPDATE ON person
+FOR EACH ROW
+BEGIN
+  IF OLD.jenis_personel = 'Super Admin' AND NEW.jenis_personel <> 'Super Admin' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Peran Super Admin tidak boleh diturunkan';
+  END IF;
+  IF OLD.jenis_personel = 'Super Admin' AND NEW.status <> 'Aktif' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Super Admin tidak boleh dinonaktifkan';
+  END IF;
+  IF OLD.jenis_personel <> 'Super Admin' AND NEW.jenis_personel = 'Super Admin'
+     AND EXISTS (
+       SELECT 1 FROM person
+       WHERE jenis_personel = 'Super Admin' AND person_id <> OLD.person_id
+     ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Eskalasi ditolak: sudah ada akun Super Admin';
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS trg_person_bd_keamanan$$
+CREATE TRIGGER trg_person_bd_keamanan
+BEFORE DELETE ON person
+FOR EACH ROW
+BEGIN
+  IF OLD.jenis_personel = 'Super Admin' THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Super Admin tidak boleh dihapus';
   END IF;
 END$$
 
-DROP TRIGGER IF EXISTS trg_admin_bi_keamanan$$
-CREATE TRIGGER trg_admin_bi_keamanan
-BEFORE INSERT ON admin
-FOR EACH ROW
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname admin harus terdaftar di tabel akun';
-  END IF;
-END$$
-
-DROP TRIGGER IF EXISTS trg_admin_bu_keamanan$$
-
-DROP TRIGGER IF EXISTS trg_admin_bd_keamanan$$
-CREATE TRIGGER trg_admin_bd_keamanan
-BEFORE DELETE ON admin
-FOR EACH ROW
-BEGIN
-  IF OLD.peran = 'Super Admin' THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data Super Admin tidak boleh dihapus';
-  END IF;
-END$$
-
-DROP TRIGGER IF EXISTS trg_asisten_bi_keamanan$$
-CREATE TRIGGER trg_asisten_bi_keamanan
-BEFORE INSERT ON asisten
-FOR EACH ROW
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname asisten harus terdaftar di tabel akun';
-  END IF;
-END$$
-
-DROP TRIGGER IF EXISTS trg_asisten_bu_keamanan$$
-DROP TRIGGER IF EXISTS trg_periode_bu_keamanan$$
-DROP TRIGGER IF EXISTS trg_matakuliah_bu_keamanan$$
-
 DROP TRIGGER IF EXISTS trg_penugasan_bi_keamanan$$
 CREATE TRIGGER trg_penugasan_bi_keamanan
-BEFORE INSERT ON penugasan_hari
+BEFORE INSERT ON penugasan
 FOR EACH ROW
 BEGIN
+  DECLARE v_jenis ENUM('Super Admin', 'Admin', 'Asisten Dosen', 'Instruktur') DEFAULT NULL;
   DECLARE v_status ENUM('Aktif', 'Nonaktif') DEFAULT NULL;
 
-  SELECT status INTO v_status FROM asisten WHERE uname = NEW.uname LIMIT 1;
-  IF v_status IS NULL THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penugasan hanya untuk Asisten atau Instruktur terdaftar';
+  SELECT jenis_personel, status INTO v_jenis, v_status
+  FROM person
+  WHERE person_id = NEW.person_id
+  LIMIT 1;
+
+  IF v_jenis IS NULL OR v_jenis NOT IN ('Asisten Dosen', 'Instruktur') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penugasan hanya untuk Asisten Dosen atau Instruktur terdaftar';
   END IF;
   IF v_status <> 'Aktif' THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Asisten atau Instruktur tidak aktif';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Asisten Dosen atau Instruktur tidak aktif';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM matakuliah WHERE matakuliah_id = NEW.matakuliah_id) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'matakuliah_id tidak ditemukan di tabel matakuliah';
+  IF NOT EXISTS (SELECT 1 FROM matakuliah WHERE kode_mk = NEW.kode_mk) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'kode_mk tidak ditemukan di tabel matakuliah';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM periode_akademik WHERE periode_id = NEW.periode_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'periode_id tidak ditemukan di tabel periode_akademik';
   END IF;
   IF EXISTS (
     SELECT 1
-    FROM penugasan_hari
-    WHERE uname = NEW.uname
-      AND matakuliah_id = NEW.matakuliah_id
+    FROM penugasan
+    WHERE person_id = NEW.person_id
+      AND kode_mk = NEW.kode_mk
       AND hari = NEW.hari
       AND periode_id = NEW.periode_id
   ) THEN
@@ -296,26 +301,30 @@ END$$
 
 DROP TRIGGER IF EXISTS trg_penugasan_bu_keamanan$$
 CREATE TRIGGER trg_penugasan_bu_keamanan
-BEFORE UPDATE ON penugasan_hari
+BEFORE UPDATE ON penugasan
 FOR EACH ROW
 BEGIN
   IF NEW.penugasan_id <> OLD.penugasan_id THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'penugasan_id pada penugasan_hari tidak boleh diubah';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'penugasan_id pada penugasan tidak boleh diubah';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penugasan hanya untuk Asisten atau Instruktur terdaftar';
+  IF NOT EXISTS (
+    SELECT 1 FROM person
+    WHERE person_id = NEW.person_id
+      AND jenis_personel IN ('Asisten Dosen', 'Instruktur')
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penugasan hanya untuk Asisten Dosen atau Instruktur terdaftar';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM matakuliah WHERE matakuliah_id = NEW.matakuliah_id) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'matakuliah_id tidak ditemukan di tabel matakuliah';
+  IF NOT EXISTS (SELECT 1 FROM matakuliah WHERE kode_mk = NEW.kode_mk) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'kode_mk tidak ditemukan di tabel matakuliah';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM periode_akademik WHERE periode_id = NEW.periode_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'periode_id tidak ditemukan di tabel periode_akademik';
   END IF;
   IF EXISTS (
     SELECT 1
-    FROM penugasan_hari
-    WHERE uname = NEW.uname
-      AND matakuliah_id = NEW.matakuliah_id
+    FROM penugasan
+    WHERE person_id = NEW.person_id
+      AND kode_mk = NEW.kode_mk
       AND hari = NEW.hari
       AND periode_id = NEW.periode_id
       AND penugasan_id <> OLD.penugasan_id
@@ -326,7 +335,7 @@ END$$
 
 DROP TRIGGER IF EXISTS trg_penugasan_bd_retensi$$
 CREATE TRIGGER trg_penugasan_bd_retensi
-BEFORE DELETE ON penugasan_hari
+BEFORE DELETE ON penugasan
 FOR EACH ROW
 BEGIN
   IF OLD.created_at > DATE_SUB(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), INTERVAL 12 MONTH) THEN
@@ -339,8 +348,12 @@ CREATE TRIGGER trg_pengambilan_bi_keamanan
 BEFORE INSERT ON pengambilan_harian
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengambilan hanya untuk Asisten atau Instruktur terdaftar';
+  IF NOT EXISTS (
+    SELECT 1 FROM person
+    WHERE person_id = NEW.person_id
+      AND jenis_personel IN ('Asisten Dosen', 'Instruktur')
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengambilan hanya untuk Asisten Dosen atau Instruktur terdaftar';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM periode_akademik WHERE periode_id = NEW.periode_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'periode_id tidak ditemukan di tabel periode_akademik';
@@ -355,8 +368,12 @@ BEGIN
   IF NEW.pengambilan_id <> OLD.pengambilan_id THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'pengambilan_id pada pengambilan_harian tidak boleh diubah';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengambilan hanya untuk Asisten atau Instruktur terdaftar';
+  IF NOT EXISTS (
+    SELECT 1 FROM person
+    WHERE person_id = NEW.person_id
+      AND jenis_personel IN ('Asisten Dosen', 'Instruktur')
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengambilan hanya untuk Asisten Dosen atau Instruktur terdaftar';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM periode_akademik WHERE periode_id = NEW.periode_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'periode_id tidak ditemukan di tabel periode_akademik';
@@ -378,8 +395,8 @@ CREATE TRIGGER trg_perangkat_bi_keamanan
 BEFORE INSERT ON perangkat
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pemilik perangkat harus terdaftar di tabel akun';
+  IF NOT EXISTS (SELECT 1 FROM person WHERE person_id = NEW.person_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pemilik perangkat harus terdaftar di tabel person';
   END IF;
 END$$
 
@@ -388,8 +405,8 @@ CREATE TRIGGER trg_perangkat_bu_keamanan
 BEFORE UPDATE ON perangkat
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pemilik perangkat harus terdaftar di tabel akun';
+  IF NOT EXISTS (SELECT 1 FROM person WHERE person_id = NEW.person_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pemilik perangkat harus terdaftar di tabel person';
   END IF;
 END$$
 
@@ -398,8 +415,12 @@ CREATE TRIGGER trg_log_bi_keamanan
 BEFORE INSERT ON log_broadcast
 FOR EACH ROW
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penerima log broadcast harus Asisten atau Instruktur terdaftar';
+  IF NOT EXISTS (
+    SELECT 1 FROM person
+    WHERE person_id = NEW.person_id
+      AND jenis_personel IN ('Asisten Dosen', 'Instruktur')
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Penerima log broadcast harus Asisten Dosen atau Instruktur terdaftar';
   END IF;
 END$$
 
@@ -408,7 +429,7 @@ CREATE TRIGGER trg_log_bu_keamanan
 BEFORE UPDATE ON log_broadcast
 FOR EACH ROW
 BEGIN
-  IF NEW.uname <> OLD.uname OR NEW.waktu_kirim <> OLD.waktu_kirim THEN
+  IF NEW.person_id <> OLD.person_id OR NEW.waktu_kirim <> OLD.waktu_kirim THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hanya kolom keterangan log_broadcast yang boleh diubah';
   END IF;
 END$$
@@ -424,7 +445,7 @@ BEGIN
 END$$
 
 -- ============================================================================
--- Stored Functions (SQL Function / UDF) - Acuan SRS_0133 (MySQL 8.0+)
+-- Stored Functions (WIB UTC+7 eksplisit)
 -- ============================================================================
 
 DROP FUNCTION IF EXISTS fn_waktu_wib$$
@@ -433,7 +454,6 @@ RETURNS DATETIME
 NOT DETERMINISTIC
 NO SQL
 BEGIN
-  -- Acuan tunggal waktu server WIB (UTC+7), aman tanpa tabel timezone (Bab 2.4, NFR-07)
   RETURN DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR);
 END$$
 
@@ -462,25 +482,12 @@ READS SQL DATA
 BEGIN
   DECLARE v_peran VARCHAR(15) DEFAULT NULL;
 
-  SELECT CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci INTO v_peran
-  FROM admin
+  SELECT CONVERT(jenis_personel USING utf8mb4) COLLATE utf8mb4_unicode_ci INTO v_peran
+  FROM person
   WHERE uname = p_uname
   LIMIT 1;
 
-  IF v_peran IS NOT NULL THEN
-    RETURN v_peran;
-  END IF;
-
-  SELECT CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci INTO v_peran
-  FROM asisten
-  WHERE uname = p_uname
-  LIMIT 1;
-
-  IF v_peran IS NOT NULL THEN
-    RETURN v_peran;
-  END IF;
-
-  RETURN NULL;
+  RETURN v_peran;
 END$$
 
 DROP FUNCTION IF EXISTS fn_periode_aktif$$
@@ -499,18 +506,18 @@ BEGIN
 END$$
 
 DROP FUNCTION IF EXISTS fn_punya_jadwal_hari$$
-CREATE FUNCTION fn_punya_jadwal_hari(p_uname VARCHAR(15), p_hari VARCHAR(6))
+CREATE FUNCTION fn_punya_jadwal_hari(p_person_id CHAR(6), p_hari VARCHAR(6))
 RETURNS TINYINT(1)
 READS SQL DATA
 BEGIN
   IF EXISTS (
     SELECT 1
-    FROM penugasan_hari ph
-    JOIN asisten a ON a.uname = ph.uname
-    WHERE ph.uname = p_uname
-      AND ph.hari = p_hari
-      AND ph.periode_id = fn_periode_aktif()
-      AND a.status = 'Aktif'
+    FROM penugasan pn
+    JOIN person p ON p.person_id = pn.person_id
+    WHERE pn.person_id = p_person_id
+      AND pn.hari = p_hari
+      AND pn.periode_id = fn_periode_aktif()
+      AND p.status = 'Aktif'
   ) THEN
     RETURN 1;
   END IF;
@@ -519,14 +526,14 @@ BEGIN
 END$$
 
 DROP FUNCTION IF EXISTS fn_sudah_ambil$$
-CREATE FUNCTION fn_sudah_ambil(p_uname VARCHAR(15), p_tanggal DATE)
+CREATE FUNCTION fn_sudah_ambil(p_person_id CHAR(6), p_tanggal DATE)
 RETURNS TINYINT(1)
 READS SQL DATA
 BEGIN
   IF EXISTS (
     SELECT 1
     FROM pengambilan_harian pg
-    WHERE pg.uname = p_uname
+    WHERE pg.person_id = p_person_id
       AND pg.tanggal = p_tanggal
   ) THEN
     RETURN 1;
@@ -541,7 +548,6 @@ RETURNS TINYINT(1)
 NOT DETERMINISTIC
 NO SQL
 BEGIN
-  -- Retensi transaksi: hanya boleh dihapus jika berusia 12 bulan atau lebih
   IF p_waktu <= DATE_SUB(fn_waktu_wib(), INTERVAL 12 MONTH) THEN
     RETURN 1;
   END IF;
@@ -561,78 +567,82 @@ END$$
 DELIMITER ;
 
 -- ============================================================================
--- Views - Acuan SRS_0133 (tanpa kolom akun.pass, NFR-11)
+-- Views (tanpa kolom person.pass)
 -- ============================================================================
 
 CREATE OR REPLACE VIEW v_penerima AS
 SELECT
-  CONVERT(uname USING utf8mb4) COLLATE utf8mb4_unicode_ci AS uname,
-  CONVERT(nama USING utf8mb4) COLLATE utf8mb4_unicode_ci AS nama,
-  CONVERT(id_tele USING utf8mb4) COLLATE utf8mb4_unicode_ci AS id_tele,
-  CONVERT(peran USING utf8mb4) COLLATE utf8mb4_unicode_ci AS jenis,
-  CONVERT(status USING utf8mb4) COLLATE utf8mb4_unicode_ci AS status
-FROM asisten;
+  person_id,
+  uname,
+  nama,
+  id_tele,
+  jenis_personel AS jenis,
+  status
+FROM person
+WHERE jenis_personel IN ('Asisten Dosen', 'Instruktur');
 
 CREATE OR REPLACE VIEW v_jadwal_mengajar AS
 SELECT
-  ph.penugasan_id,
-  ph.uname,
+  pn.penugasan_id,
+  pn.person_id,
+  p.uname,
   p.nama,
   p.jenis,
   p.status,
-  ph.matakuliah_id,
-  mk.kode_mk,
+  pn.kode_mk,
   mk.nama_matakuliah,
-  ph.hari,
-  ph.periode_id,
+  pn.hari,
+  pn.periode_id,
   pa.semester,
   pa.tahun_ajaran,
-  ph.created_at
-FROM penugasan_hari ph
-JOIN v_penerima p ON p.uname = ph.uname
-JOIN matakuliah mk ON mk.matakuliah_id = ph.matakuliah_id
-JOIN periode_akademik pa ON pa.periode_id = ph.periode_id;
+  pn.created_at
+FROM penugasan pn
+JOIN v_penerima p ON p.person_id = pn.person_id
+JOIN matakuliah mk ON mk.kode_mk = pn.kode_mk
+JOIN periode_akademik pa ON pa.periode_id = pn.periode_id;
 
 CREATE OR REPLACE VIEW v_penugasan_pengambilan AS
 SELECT
-  ph.penugasan_id,
-  ph.uname,
+  pn.penugasan_id,
+  pn.person_id,
+  p.uname,
   p.nama,
   p.jenis,
   p.status,
-  ph.matakuliah_id,
-  mk.kode_mk,
+  pn.kode_mk,
   mk.nama_matakuliah,
-  ph.hari,
-  ph.periode_id,
+  pn.hari,
+  pn.periode_id,
   pa.semester,
   pa.tahun_ajaran,
-  ph.created_at,
+  pn.created_at,
   pg.pengambilan_id,
-  pg.tanggal AS tanggal_pengambilan
-FROM penugasan_hari ph
-JOIN v_penerima p ON p.uname = ph.uname
-JOIN matakuliah mk ON mk.matakuliah_id = ph.matakuliah_id
-JOIN periode_akademik pa ON pa.periode_id = ph.periode_id
+  pg.tanggal AS tanggal_pengambilan,
+  pg.waktu_ambil
+FROM penugasan pn
+JOIN v_penerima p ON p.person_id = pn.person_id
+JOIN matakuliah mk ON mk.kode_mk = pn.kode_mk
+JOIN periode_akademik pa ON pa.periode_id = pn.periode_id
 LEFT JOIN pengambilan_harian pg
-  ON pg.uname = ph.uname
- AND pg.periode_id = ph.periode_id;
+  ON pg.person_id = pn.person_id
+ AND pg.periode_id = pn.periode_id;
 
 CREATE OR REPLACE VIEW v_jumlah_makan_per_hari AS
 SELECT
-  ph.hari,
-  ph.periode_id,
+  pn.hari,
+  pn.periode_id,
   pa.semester,
   pa.tahun_ajaran,
-  CAST(COUNT(DISTINCT ph.uname) AS UNSIGNED) AS jumlah_makan_siang
-FROM penugasan_hari ph
-JOIN asisten a ON a.uname = ph.uname
-JOIN periode_akademik pa ON pa.periode_id = ph.periode_id
-WHERE a.status = 'Aktif'
-GROUP BY ph.hari, ph.periode_id, pa.semester, pa.tahun_ajaran;
+  CAST(COUNT(DISTINCT pn.person_id) AS UNSIGNED) AS jumlah_makan_siang
+FROM penugasan pn
+JOIN person p ON p.person_id = pn.person_id
+JOIN periode_akademik pa ON pa.periode_id = pn.periode_id
+WHERE p.status = 'Aktif'
+GROUP BY pn.hari, pn.periode_id, pa.semester, pa.tahun_ajaran;
 
 CREATE OR REPLACE VIEW v_target_broadcast_hari_ini AS
 SELECT DISTINCT
+  jm.person_id,
   jm.uname,
   jm.nama,
   jm.jenis,
@@ -641,10 +651,10 @@ SELECT DISTINCT
   pr.fcm_token
 FROM v_jadwal_mengajar jm
 LEFT JOIN pengambilan_harian pg
-  ON pg.uname = jm.uname
+  ON pg.person_id = jm.person_id
  AND pg.tanggal = CAST(fn_waktu_wib() AS DATE)
 LEFT JOIN perangkat pr
-  ON pr.uname = jm.uname
+  ON pr.person_id = jm.person_id
 WHERE jm.periode_id = (fn_periode_aktif() COLLATE utf8mb4_unicode_ci)
   AND jm.hari = (fn_nama_hari_wib(CAST(fn_waktu_wib() AS DATE)) COLLATE utf8mb4_unicode_ci)
   AND jm.status = 'Aktif'
@@ -653,18 +663,19 @@ WHERE jm.periode_id = (fn_periode_aktif() COLLATE utf8mb4_unicode_ci)
 CREATE OR REPLACE VIEW v_log_broadcast_detail AS
 SELECT
   lb.id_log,
-  lb.uname,
+  lb.person_id,
+  p.uname,
   p.nama,
-  p.jenis,
+  p.jenis_personel AS jenis,
   lb.waktu_kirim,
   CAST(lb.waktu_kirim AS DATE) AS tanggal_kirim,
   fn_nama_hari_wib(CAST(lb.waktu_kirim AS DATE)) AS hari_kirim,
   lb.keterangan
 FROM log_broadcast lb
-JOIN v_penerima p ON p.uname = lb.uname;
+JOIN person p ON p.person_id = lb.person_id;
 
 -- ============================================================================
--- Stored Procedures (Transaction, CTE, Window Functions, CAST/CONVERT)
+-- Stored Procedures
 -- ============================================================================
 
 DELIMITER $$
@@ -678,6 +689,9 @@ CREATE PROCEDURE sp_tambah_admin(
   IN p_alamat VARCHAR(255)
 )
 BEGIN
+  DECLARE v_nomor_baru INT UNSIGNED DEFAULT 1;
+  DECLARE v_person_id CHAR(6) DEFAULT NULL;
+
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     ROLLBACK;
@@ -686,11 +700,19 @@ BEGIN
 
   START TRANSACTION;
 
-  INSERT INTO akun (uname, pass)
-  VALUES (p_uname, p_pass_hash);
+  SELECT COALESCE(MAX(CAST(SUBSTRING(person_id, 4) AS UNSIGNED)), 0) + 1
+  INTO v_nomor_baru
+  FROM person
+  FOR UPDATE;
 
-  INSERT INTO admin (uname, nama_admin, no_tlpn, alamat, peran)
-  VALUES (p_uname, p_nama_admin, p_no_tlpn, p_alamat, 'Admin');
+  IF v_nomor_baru > 999 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Kapasitas person_id sudah penuh';
+  END IF;
+
+  SET v_person_id = CONCAT('PS-', LPAD(v_nomor_baru, 3, '0'));
+
+  INSERT INTO person (person_id, uname, pass, nama, jenis_personel, no_tlpn, alamat, id_tele, status)
+  VALUES (v_person_id, p_uname, p_pass_hash, p_nama_admin, 'Admin', p_no_tlpn, p_alamat, NULL, 'Aktif');
 
   COMMIT;
 END$$
@@ -704,6 +726,9 @@ CREATE PROCEDURE sp_tambah_penerima(
   IN p_jenis VARCHAR(15)
 )
 BEGIN
+  DECLARE v_nomor_baru INT UNSIGNED DEFAULT 1;
+  DECLARE v_person_id CHAR(6) DEFAULT NULL;
+
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     ROLLBACK;
@@ -716,11 +741,19 @@ BEGIN
 
   START TRANSACTION;
 
-  INSERT INTO akun (uname, pass)
-  VALUES (p_uname, p_pass_hash);
+  SELECT COALESCE(MAX(CAST(SUBSTRING(person_id, 4) AS UNSIGNED)), 0) + 1
+  INTO v_nomor_baru
+  FROM person
+  FOR UPDATE;
 
-  INSERT INTO asisten (uname, nama, id_tele, peran, status)
-  VALUES (p_uname, p_nama, p_id_tele, p_jenis, 'Aktif');
+  IF v_nomor_baru > 999 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Kapasitas person_id sudah penuh';
+  END IF;
+
+  SET v_person_id = CONCAT('PS-', LPAD(v_nomor_baru, 3, '0'));
+
+  INSERT INTO person (person_id, uname, pass, nama, jenis_personel, no_tlpn, alamat, id_tele, status)
+  VALUES (v_person_id, p_uname, p_pass_hash, p_nama, p_jenis, NULL, NULL, p_id_tele, 'Aktif');
 
   COMMIT;
 END$$
@@ -730,40 +763,45 @@ CREATE PROCEDURE sp_hapus_akun_admin(
   IN p_uname VARCHAR(15)
 )
 BEGIN
+  DECLARE v_person_id CHAR(6) DEFAULT NULL;
+
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     ROLLBACK;
     RESIGNAL;
   END;
 
-  IF NOT EXISTS (SELECT 1 FROM admin WHERE uname = p_uname) THEN
+  SELECT person_id INTO v_person_id
+  FROM person
+  WHERE uname = p_uname AND jenis_personel = 'Admin'
+  LIMIT 1;
+
+  IF v_person_id IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data Admin tidak ditemukan';
   END IF;
 
   IF EXISTS (
     SELECT 1 FROM log_broadcast
-    WHERE uname = p_uname AND fn_boleh_hapus_transaksi(waktu_kirim) = 0
+    WHERE person_id = v_person_id AND fn_boleh_hapus_transaksi(waktu_kirim) = 0
   ) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus';
   END IF;
 
   START TRANSACTION;
 
-  DELETE FROM perangkat WHERE uname = p_uname;
-  DELETE FROM log_broadcast WHERE uname = p_uname;
-  DELETE FROM admin WHERE uname = p_uname;
-  DELETE FROM akun WHERE uname = p_uname;
+  DELETE FROM perangkat WHERE person_id = v_person_id;
+  DELETE FROM log_broadcast WHERE person_id = v_person_id;
+  DELETE FROM person WHERE person_id = v_person_id;
 
   COMMIT;
 END$$
 
--- data asisten/instruktur akan dihapus beserta semua data terkait jika belum 2 semester
--- dan tidak memiliki data transaksi berusia kurang dari 12 bulan
 DROP PROCEDURE IF EXISTS sp_hapus_akun_penerima$$
 CREATE PROCEDURE sp_hapus_akun_penerima(
   IN p_uname VARCHAR(15)
 )
 BEGIN
+  DECLARE v_person_id CHAR(6) DEFAULT NULL;
   DECLARE v_jumlah_semester INT DEFAULT 0;
 
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -772,48 +810,51 @@ BEGIN
     RESIGNAL;
   END;
 
-  IF fn_peran_akun(p_uname) NOT IN ('Asisten Dosen', 'Instruktur') THEN
+  SELECT person_id INTO v_person_id
+  FROM person
+  WHERE uname = p_uname AND jenis_personel IN ('Asisten Dosen', 'Instruktur')
+  LIMIT 1;
+
+  IF v_person_id IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data Asisten Dosen atau Instruktur tidak ditemukan';
   END IF;
 
   SELECT COUNT(DISTINCT periode_id) INTO v_jumlah_semester
-  FROM penugasan_hari
-  WHERE uname = p_uname;
+  FROM penugasan
+  WHERE person_id = v_person_id;
 
   IF v_jumlah_semester >= 2 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data penerima sudah memiliki riwayat 2 semester atau lebih dan tidak dapat dihapus';
   END IF;
 
   IF EXISTS (
-    SELECT 1 FROM penugasan_hari
-    WHERE uname = p_uname AND fn_boleh_hapus_transaksi(created_at) = 0
+    SELECT 1 FROM penugasan
+    WHERE person_id = v_person_id AND fn_boleh_hapus_transaksi(created_at) = 0
   ) OR EXISTS (
     SELECT 1 FROM pengambilan_harian
-    WHERE uname = p_uname AND fn_boleh_hapus_transaksi(CAST(tanggal AS DATETIME)) = 0
+    WHERE person_id = v_person_id AND fn_boleh_hapus_transaksi(CAST(tanggal AS DATETIME)) = 0
   ) OR EXISTS (
     SELECT 1 FROM log_broadcast
-    WHERE uname = p_uname AND fn_boleh_hapus_transaksi(waktu_kirim) = 0
+    WHERE person_id = v_person_id AND fn_boleh_hapus_transaksi(waktu_kirim) = 0
   ) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus';
   END IF;
 
   START TRANSACTION;
 
-  DELETE FROM pengambilan_harian WHERE uname = p_uname;
-  DELETE FROM penugasan_hari WHERE uname = p_uname;
-  DELETE FROM perangkat WHERE uname = p_uname;
-  DELETE FROM log_broadcast WHERE uname = p_uname;
-  DELETE FROM asisten WHERE uname = p_uname;
-  DELETE FROM akun WHERE uname = p_uname;
+  DELETE FROM pengambilan_harian WHERE person_id = v_person_id;
+  DELETE FROM penugasan WHERE person_id = v_person_id;
+  DELETE FROM perangkat WHERE person_id = v_person_id;
+  DELETE FROM log_broadcast WHERE person_id = v_person_id;
+  DELETE FROM person WHERE person_id = v_person_id;
 
   COMMIT;
 END$$
 
--- tambah penugasan hari dengan auto-increment penugasan_id format PH-001 dst.
-DROP PROCEDURE IF EXISTS sp_tambah_penugasan_hari$$
-CREATE PROCEDURE sp_tambah_penugasan_hari(
-  IN p_uname VARCHAR(15),
-  IN p_matakuliah_id CHAR(6),
+DROP PROCEDURE IF EXISTS sp_tambah_penugasan$$
+CREATE PROCEDURE sp_tambah_penugasan(
+  IN p_person_id CHAR(6),
+  IN p_kode_mk VARCHAR(15),
   IN p_periode_id CHAR(6),
   IN p_hari VARCHAR(6)
 )
@@ -834,12 +875,17 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Periode akademik aktif belum tersedia';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = p_uname AND status = 'Aktif') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Asisten atau Instruktur tidak terdaftar atau tidak aktif';
+  IF NOT EXISTS (
+    SELECT 1 FROM person
+    WHERE person_id = p_person_id
+      AND jenis_personel IN ('Asisten Dosen', 'Instruktur')
+      AND status = 'Aktif'
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Asisten Dosen atau Instruktur tidak terdaftar atau tidak aktif';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM matakuliah WHERE matakuliah_id = p_matakuliah_id) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'matakuliah_id tidak ditemukan di tabel matakuliah';
+  IF NOT EXISTS (SELECT 1 FROM matakuliah WHERE kode_mk = p_kode_mk) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'kode_mk tidak ditemukan di tabel matakuliah';
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM periode_akademik WHERE periode_id = v_periode_id) THEN
@@ -849,9 +895,9 @@ BEGIN
   START TRANSACTION;
 
   IF EXISTS (
-    SELECT 1 FROM penugasan_hari
-    WHERE uname = p_uname
-      AND matakuliah_id = p_matakuliah_id
+    SELECT 1 FROM penugasan
+    WHERE person_id = p_person_id
+      AND kode_mk = p_kode_mk
       AND hari = p_hari
       AND periode_id = v_periode_id
   ) THEN
@@ -860,26 +906,26 @@ BEGIN
 
   SELECT COALESCE(MAX(CAST(SUBSTRING(penugasan_id, 4) AS UNSIGNED)), 0) + 1
   INTO v_nomor_baru
-  FROM penugasan_hari
+  FROM penugasan
   FOR UPDATE;
 
   IF v_nomor_baru > 999 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Kapasitas penugasan_id sudah penuh';
   END IF;
 
-  SET v_penugasan_id = CONCAT('PH-', LPAD(v_nomor_baru, 3, '0'));
+  SET v_penugasan_id = CONCAT('PN-', LPAD(v_nomor_baru, 3, '0'));
 
-  INSERT INTO penugasan_hari (penugasan_id, uname, matakuliah_id, periode_id, hari, created_at)
-  VALUES (v_penugasan_id, p_uname, p_matakuliah_id, v_periode_id, p_hari, fn_waktu_wib());
+  INSERT INTO penugasan (penugasan_id, person_id, kode_mk, periode_id, hari, created_at)
+  VALUES (v_penugasan_id, p_person_id, p_kode_mk, v_periode_id, p_hari, fn_waktu_wib());
 
   COMMIT;
 
   SELECT
     penugasan_id,
+    person_id,
     uname,
     nama,
     jenis,
-    matakuliah_id,
     kode_mk,
     nama_matakuliah,
     hari,
@@ -891,7 +937,6 @@ BEGIN
   WHERE penugasan_id = v_penugasan_id;
 END$$
 
--- cari penugasan_id dan detail jadwal berdasarkan username asisten/instruktur
 DROP PROCEDURE IF EXISTS sp_cari_penugasan_by_uname$$
 CREATE PROCEDURE sp_cari_penugasan_by_uname(
   IN p_uname VARCHAR(15),
@@ -903,10 +948,10 @@ BEGIN
 
   SELECT
     penugasan_id,
+    person_id,
     uname,
     nama,
     jenis,
-    matakuliah_id,
     kode_mk,
     nama_matakuliah,
     hari,
@@ -920,9 +965,55 @@ BEGIN
   ORDER BY FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC, kode_mk ASC;
 END$$
 
--- hapus penugasan_hari hanya bila usia data >= 12 bulan
-DROP PROCEDURE IF EXISTS sp_hapus_penugasan_hari$$
-CREATE PROCEDURE sp_hapus_penugasan_hari(
+DROP PROCEDURE IF EXISTS sp_ubah_jadwal_mengajar$$
+CREATE PROCEDURE sp_ubah_jadwal_mengajar(
+  IN p_person_id CHAR(6),
+  IN p_kode_mk VARCHAR(15),
+  IN p_hari_lama VARCHAR(6),
+  IN p_hari_baru VARCHAR(6),
+  IN p_periode_id CHAR(6)
+)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+
+  START TRANSACTION;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM penugasan
+    WHERE person_id = p_person_id
+      AND kode_mk = p_kode_mk
+      AND hari = p_hari_lama
+      AND periode_id = p_periode_id
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal mengajar lama tidak ditemukan';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM penugasan
+    WHERE person_id = p_person_id
+      AND kode_mk = p_kode_mk
+      AND hari = p_hari_baru
+      AND periode_id = p_periode_id
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal mata kuliah pada hari baru sudah terdaftar untuk pengguna ini';
+  END IF;
+
+  UPDATE penugasan
+  SET hari = p_hari_baru
+  WHERE person_id = p_person_id
+    AND kode_mk = p_kode_mk
+    AND hari = p_hari_lama
+    AND periode_id = p_periode_id;
+
+  COMMIT;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_hapus_penugasan$$
+CREATE PROCEDURE sp_hapus_penugasan(
   IN p_penugasan_id CHAR(6)
 )
 BEGIN
@@ -937,7 +1028,7 @@ BEGIN
   START TRANSACTION;
 
   SELECT created_at INTO v_created_at
-  FROM penugasan_hari
+  FROM penugasan
   WHERE penugasan_id = p_penugasan_id
   FOR UPDATE;
 
@@ -949,13 +1040,12 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data penugasan berusia kurang dari 12 bulan tidak dapat dihapus';
   END IF;
 
-  DELETE FROM penugasan_hari
+  DELETE FROM penugasan
   WHERE penugasan_id = p_penugasan_id;
 
   COMMIT;
 END$$
 
--- hapus pengambilan_harian hanya bila usia data >= 12 bulan
 DROP PROCEDURE IF EXISTS sp_hapus_pengambilan_harian$$
 CREATE PROCEDURE sp_hapus_pengambilan_harian(
   IN p_pengambilan_id CHAR(6)
@@ -990,62 +1080,18 @@ BEGIN
   COMMIT;
 END$$
 
--- ubah jadwal mengajar 1 asisten/instruktur untuk mata kuliah dan periode tertentu, tidak boleh duplikasi
-DROP PROCEDURE IF EXISTS sp_ubah_jadwal_mengajar$$
-CREATE PROCEDURE sp_ubah_jadwal_mengajar(
-  IN p_uname VARCHAR(15),
-  IN p_matakuliah_id CHAR(6),
-  IN p_hari_lama VARCHAR(6),
-  IN p_hari_baru VARCHAR(6),
-  IN p_periode_id CHAR(6)
-)
-BEGIN
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION
-  BEGIN
-    ROLLBACK;
-    RESIGNAL;
-  END;
-
-  START TRANSACTION;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM penugasan_hari
-    WHERE uname = p_uname
-      AND matakuliah_id = p_matakuliah_id
-      AND hari = p_hari_lama
-      AND periode_id = p_periode_id
-  ) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal mengajar lama tidak ditemukan';
-  END IF;
-
-  IF EXISTS (
-    SELECT 1 FROM penugasan_hari
-    WHERE uname = p_uname
-      AND matakuliah_id = p_matakuliah_id
-      AND hari = p_hari_baru
-      AND periode_id = p_periode_id
-  ) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal mata kuliah pada hari baru sudah terdaftar untuk pengguna ini';
-  END IF;
-
-  UPDATE penugasan_hari
-  SET hari = p_hari_baru
-  WHERE uname = p_uname
-    AND matakuliah_id = p_matakuliah_id
-    AND hari = p_hari_lama
-    AND periode_id = p_periode_id;
-
-  COMMIT;
-END$$
-
 DROP PROCEDURE IF EXISTS sp_catat_pengambilan$$
 CREATE PROCEDURE sp_catat_pengambilan(
   IN p_uname VARCHAR(15)
 )
 BEGIN
+  DECLARE v_waktu_wib DATETIME;
   DECLARE v_tgl_wib DATE;
+  DECLARE v_jam_wib TIME;
   DECLARE v_hari_wib VARCHAR(6);
-  DECLARE v_ada_akun INT DEFAULT 0;
+  DECLARE v_person_id CHAR(6) DEFAULT NULL;
+  DECLARE v_jenis VARCHAR(15) DEFAULT NULL;
+  DECLARE v_status VARCHAR(10) DEFAULT NULL;
   DECLARE v_periode_id CHAR(6) DEFAULT NULL;
   DECLARE v_nomor_baru INT UNSIGNED DEFAULT 1;
   DECLARE v_pengambilan_id CHAR(6) DEFAULT NULL;
@@ -1056,7 +1102,9 @@ BEGIN
     RESIGNAL;
   END;
 
-  SET v_tgl_wib = CAST(fn_waktu_wib() AS DATE);
+  SET v_waktu_wib = fn_waktu_wib();
+  SET v_tgl_wib = CAST(v_waktu_wib AS DATE);
+  SET v_jam_wib = CAST(v_waktu_wib AS TIME);
   SET v_hari_wib = fn_nama_hari_wib(v_tgl_wib);
   SET v_periode_id = fn_periode_aktif();
 
@@ -1066,25 +1114,25 @@ BEGIN
 
   START TRANSACTION;
 
-  -- Kunci baris akun pengguna untuk mencegah race condition (NFR-06)
-  SELECT COUNT(*) INTO v_ada_akun
-  FROM akun
+  SELECT person_id, jenis_personel, status
+  INTO v_person_id, v_jenis, v_status
+  FROM person
   WHERE uname = p_uname
   FOR UPDATE;
 
-  IF v_ada_akun = 0 OR fn_peran_akun(p_uname) NOT IN ('Asisten Dosen', 'Instruktur') THEN
+  IF v_person_id IS NULL OR v_jenis NOT IN ('Asisten Dosen', 'Instruktur') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun bukan Asisten Dosen atau Instruktur terdaftar';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = p_uname AND status = 'Aktif') THEN
+  IF v_status <> 'Aktif' THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Asisten Dosen atau Instruktur tidak aktif';
   END IF;
 
-  IF v_hari_wib = 'Minggu' OR fn_punya_jadwal_hari(p_uname, v_hari_wib) = 0 THEN
+  IF v_hari_wib = 'Minggu' OR fn_punya_jadwal_hari(v_person_id, v_hari_wib) = 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hari ini bukan jadwal Anda';
   END IF;
 
-  IF fn_sudah_ambil(p_uname, v_tgl_wib) = 1 THEN
+  IF fn_sudah_ambil(v_person_id, v_tgl_wib) = 1 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Anda sudah mengambil makan siang hari ini';
   END IF;
 
@@ -1099,16 +1147,18 @@ BEGIN
 
   SET v_pengambilan_id = CONCAT('PG-', LPAD(v_nomor_baru, 3, '0'));
 
-  INSERT INTO pengambilan_harian (pengambilan_id, uname, periode_id, tanggal)
-  VALUES (v_pengambilan_id, p_uname, v_periode_id, v_tgl_wib);
+  INSERT INTO pengambilan_harian (pengambilan_id, person_id, periode_id, tanggal, waktu_ambil)
+  VALUES (v_pengambilan_id, v_person_id, v_periode_id, v_tgl_wib, v_jam_wib);
 
   COMMIT;
 
   SELECT
     v_pengambilan_id AS pengambilan_id,
+    v_person_id AS person_id,
     p_uname AS uname,
     v_periode_id AS periode_id,
     v_tgl_wib AS tanggal,
+    v_jam_wib AS waktu_ambil,
     v_hari_wib AS hari,
     'Pengambilan makan siang berhasil dicatat' AS pesan;
 END$$
@@ -1123,23 +1173,23 @@ BEGIN
 
   WITH jadwal_pengguna AS (
     SELECT
-      ph.uname,
-      GROUP_CONCAT(DISTINCT ph.hari ORDER BY FIELD(ph.hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC SEPARATOR ', ') AS hari_mengajar
-    FROM penugasan_hari ph
-    WHERE ph.uname = p_uname
-      AND ph.periode_id = fn_periode_aktif()
-    GROUP BY ph.uname
+      pn.person_id,
+      GROUP_CONCAT(DISTINCT pn.hari ORDER BY FIELD(pn.hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC SEPARATOR ', ') AS hari_mengajar
+    FROM penugasan pn
+    WHERE pn.periode_id = fn_periode_aktif()
+    GROUP BY pn.person_id
   )
   SELECT
+    p.person_id,
     p.uname,
     p.nama,
     p.jenis,
     COALESCE(jp.hari_mengajar, '-') AS hari_mengajar,
     v_tgl_wib AS tanggal_wib,
     fn_nama_hari_wib(v_tgl_wib) AS hari_ini,
-    fn_sudah_ambil(p.uname, v_tgl_wib) AS sudah_ambil_hari_ini
+    fn_sudah_ambil(p.person_id, v_tgl_wib) AS sudah_ambil_hari_ini
   FROM v_penerima p
-  LEFT JOIN jadwal_pengguna jp ON jp.uname = p.uname
+  LEFT JOIN jadwal_pengguna jp ON jp.person_id = p.person_id
   WHERE p.uname = p_uname;
 END$$
 
@@ -1162,6 +1212,7 @@ BEGIN
 
   WITH target_unik AS (
     SELECT
+      jm.person_id,
       jm.uname,
       jm.nama,
       jm.jenis,
@@ -1169,16 +1220,18 @@ BEGIN
       CAST(COUNT(DISTINCT pr.fcm_token) AS UNSIGNED) AS jumlah_perangkat
     FROM v_jadwal_mengajar jm
     LEFT JOIN pengambilan_harian pg
-      ON pg.uname = jm.uname
+      ON pg.person_id = jm.person_id
      AND pg.tanggal = v_tgl_wib
     LEFT JOIN perangkat pr
-      ON pr.uname = jm.uname
+      ON pr.person_id = jm.person_id
     WHERE jm.periode_id = (v_periode_id COLLATE utf8mb4_unicode_ci)
       AND jm.hari = (v_hari_wib COLLATE utf8mb4_unicode_ci)
+      AND jm.status = 'Aktif'
       AND pg.pengambilan_id IS NULL
-    GROUP BY jm.uname, jm.nama, jm.jenis, jm.hari
+    GROUP BY jm.person_id, jm.uname, jm.nama, jm.jenis, jm.hari
   )
   SELECT
+    person_id,
     uname,
     nama,
     jenis,
@@ -1203,64 +1256,41 @@ BEGIN
   END IF;
 
   IF p_peran = 'Admin' THEN
-    WITH hasil_admin AS (
-      SELECT uname, nama_admin, no_tlpn, alamat, peran
-      FROM admin
-      WHERE v_kunci IS NULL
-         OR nama_admin LIKE CONCAT('%', v_kunci, '%')
-         OR uname LIKE CONCAT('%', v_kunci, '%')
-         OR no_tlpn LIKE CONCAT('%', v_kunci, '%')
-    )
     SELECT
+      person_id,
       uname,
-      nama_admin,
+      nama AS nama_admin,
       no_tlpn,
       alamat,
-      peran,
-      CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
-    FROM hasil_admin
-    ORDER BY nama_admin ASC;
-  ELSEIF p_peran IN ('Asisten', 'Asisten Dosen') THEN
-    WITH hasil_asisten AS (
-      SELECT uname, nama, id_tele, peran, status
-      FROM asisten
-      WHERE peran = 'Asisten Dosen'
-        AND (
-          v_kunci IS NULL
-          OR nama LIKE CONCAT('%', v_kunci, '%')
-          OR uname LIKE CONCAT('%', v_kunci, '%')
-          OR id_tele LIKE CONCAT('%', v_kunci, '%')
-        )
-    )
-    SELECT
-      uname,
-      nama,
-      id_tele,
-      peran,
+      jenis_personel AS peran,
       status,
       CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
-    FROM hasil_asisten
+    FROM person
+    WHERE jenis_personel = 'Admin'
+      AND (
+        v_kunci IS NULL
+        OR nama LIKE CONCAT('%', v_kunci, '%')
+        OR uname LIKE CONCAT('%', v_kunci, '%')
+        OR no_tlpn LIKE CONCAT('%', v_kunci, '%')
+      )
     ORDER BY nama ASC;
-  ELSEIF p_peran = 'Instruktur' THEN
-    WITH hasil_instruktur AS (
-      SELECT uname, nama, id_tele, peran, status
-      FROM asisten
-      WHERE peran = 'Instruktur'
-        AND (
-          v_kunci IS NULL
-          OR nama LIKE CONCAT('%', v_kunci, '%')
-          OR uname LIKE CONCAT('%', v_kunci, '%')
-          OR id_tele LIKE CONCAT('%', v_kunci, '%')
-        )
-    )
+  ELSEIF p_peran IN ('Asisten', 'Asisten Dosen', 'Instruktur') THEN
     SELECT
+      person_id,
       uname,
       nama,
       id_tele,
-      peran,
+      jenis_personel AS peran,
       status,
       CAST(COUNT(*) OVER () AS UNSIGNED) AS total_data
-    FROM hasil_instruktur
+    FROM person
+    WHERE jenis_personel = IF(p_peran = 'Asisten', 'Asisten Dosen', p_peran)
+      AND (
+        v_kunci IS NULL
+        OR nama LIKE CONCAT('%', v_kunci, '%')
+        OR uname LIKE CONCAT('%', v_kunci, '%')
+        OR id_tele LIKE CONCAT('%', v_kunci, '%')
+      )
     ORDER BY nama ASC;
   ELSE
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Parameter peran harus Admin, Asisten Dosen, atau Instruktur';
@@ -1290,6 +1320,7 @@ BEGIN
   WITH log_terfilter AS (
     SELECT
       id_log,
+      person_id,
       uname,
       nama,
       jenis,
@@ -1308,13 +1339,14 @@ BEGIN
   )
   SELECT
     id_log,
+    person_id,
     uname,
     nama,
     jenis,
     waktu_kirim,
     hari_kirim,
     keterangan,
-    ROW_NUMBER() OVER (PARTITION BY uname, tanggal_kirim ORDER BY waktu_kirim ASC) AS kirim_ke_harian,
+    ROW_NUMBER() OVER (PARTITION BY person_id, tanggal_kirim ORDER BY waktu_kirim ASC) AS kirim_ke_harian,
     CAST(COUNT(*) OVER () AS UNSIGNED) AS total_log
   FROM log_terfilter
   ORDER BY waktu_kirim DESC, id_log DESC;
@@ -1391,5 +1423,5 @@ DO
 
 DELIMITER ;
 
--- Catatan: data awal dan data dummy kini dikelola secara modular di database/seeds/
--- Jalankan `npm run seed` (atau `npm run seed:<nama_tabel>`) setelah mengimpor skema ini.
+-- Catatan: data awal dan data dummy dikelola modular di database/seeds/
+-- Jalankan `npm run seed` setelah mengimpor skema ini.

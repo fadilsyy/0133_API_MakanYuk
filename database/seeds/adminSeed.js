@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 
 const { denganTransaksi } = require('../../config/db');
 const { ambilPasswordDefaultSeed } = require('../../config/env');
-const akunModel = require('../../models/akunModel');
+const personModel = require('../../models/personModel');
 
 const DATA_ADMIN = [
   ['adm.hendri', 'Hendri Kurniawan', '081227100101', 'Jl. Brawijaya No. 12, Kasihan, Bantul'],
@@ -12,7 +12,7 @@ const DATA_ADMIN = [
 
 const seedAdmin = async () => {
   const daftarSudahAda = new Set(
-    await akunModel.daftarUnameAda(DATA_ADMIN.map(([uname]) => uname))
+    await personModel.daftarUnameAda(DATA_ADMIN.map(([uname]) => uname))
   );
   const dataBaru = DATA_ADMIN.filter(([uname]) => !daftarSudahAda.has(uname));
 
@@ -21,20 +21,20 @@ const seedAdmin = async () => {
   }
 
   const hashDefault = await bcrypt.hash(ambilPasswordDefaultSeed(), 10);
-  const barisAkun = dataBaru.map(([uname]) => [uname, hashDefault]);
-  const barisAdmin = dataBaru.map(([uname, nama, noTlpn, alamat]) => [
-    uname,
-    nama,
-    noTlpn,
-    alamat,
-    'Admin'
-  ]);
 
   await denganTransaksi(async (koneksi) => {
-    await koneksi.query('INSERT IGNORE INTO akun (uname, pass) VALUES ?', [barisAkun]);
+    let nomor = await personModel.ambilNomorIdBerikutnya(koneksi);
+    const baris = dataBaru.map(([uname, nama, noTlpn, alamat]) => {
+      const personId = `PS-${String(nomor).padStart(3, '0')}`;
+      nomor += 1;
+      return [personId, uname, hashDefault, nama, 'Admin', noTlpn, alamat, null, 'Aktif'];
+    });
+
     await koneksi.query(
-      'INSERT IGNORE INTO admin (uname, nama_admin, no_tlpn, alamat, peran) VALUES ?',
-      [barisAdmin]
+      `INSERT IGNORE INTO person (
+        person_id, uname, pass, nama, jenis_personel, no_tlpn, alamat, id_tele, status
+      ) VALUES ?`,
+      [baris]
     );
   });
 

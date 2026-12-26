@@ -1,9 +1,7 @@
 const bcrypt = require('bcryptjs');
 
 const { denganTransaksi } = require('../config/db');
-const akunModel = require('../models/akunModel');
-const adminModel = require('../models/adminModel');
-const asistenModel = require('../models/asistenModel');
+const personModel = require('../models/personModel');
 const periodeModel = require('../models/periodeModel');
 const jadwalModel = require('../models/jadwalModel');
 const pengambilanModel = require('../models/pengambilanModel');
@@ -29,9 +27,17 @@ const {
   validasiAtauLempar
 } = require('../utils/validasi');
 
+const generatePersonId = async (koneksi) => {
+  const nomorBaru = await personModel.ambilNomorIdBerikutnya(koneksi);
+  if (nomorBaru > 999) {
+    throw new AppError(422, 'Kapasitas person_id sudah penuh');
+  }
+
+  return `PS-${String(nomorBaru).padStart(3, '0')}`;
+};
+
 const daftarAdmin = async (qInput) => {
-  const q = ambilTeks(qInput);
-  return adminModel.daftarAdmin(q);
+  return personModel.daftarAdmin(ambilTeks(qInput));
 };
 
 const tambahAdmin = async (tubuh = {}) => {
@@ -49,36 +55,46 @@ const tambahAdmin = async (tubuh = {}) => {
     alamat: validasiAlamat(alamat)
   });
 
-  const [akunAda, teleponAda] = await Promise.all([
-    akunModel.cekUnameAda(uname),
-    adminModel.cekNoTlpnAda(noTlpn)
+  const [unameAda, teleponAda] = await Promise.all([
+    personModel.cekUnameAda(uname),
+    personModel.cekNoTlpnAda(noTlpn)
   ]);
 
   const kesalahanDuplikat = {};
-  if (akunAda) {
+  if (unameAda) {
     kesalahanDuplikat.uname = 'Uname sudah digunakan';
   }
   if (teleponAda) {
     kesalahanDuplikat.no_tlpn = 'Nomor telepon sudah digunakan';
   }
-
   if (Object.keys(kesalahanDuplikat).length > 0) {
     throw new AppError(409, 'Data sudah digunakan', kesalahanDuplikat);
   }
 
   const hashPassword = await bcrypt.hash(password, 10);
+  let personId;
 
   try {
     await denganTransaksi(async (koneksi) => {
-      await akunModel.tambahAkun(uname, hashPassword, koneksi);
-      await adminModel.tambahAdmin(
-        { uname, namaAdmin, noTlpn, alamat, peran: 'Admin' },
+      personId = await generatePersonId(koneksi);
+      await personModel.tambahPerson(
+        {
+          personId,
+          uname,
+          hashPassword,
+          nama: namaAdmin,
+          jenisPersonel: 'Admin',
+          noTlpn,
+          alamat,
+          idTele: null,
+          status: 'Aktif'
+        },
         koneksi
       );
     });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
-      const konflik = err.message.includes('uq_admin_no_tlpn')
+      const konflik = err.message.includes('uq_person_no_tlpn')
         ? { no_tlpn: 'Nomor telepon sudah digunakan' }
         : { uname: 'Uname sudah digunakan' };
       throw new AppError(409, 'Data sudah digunakan', konflik);
@@ -88,6 +104,7 @@ const tambahAdmin = async (tubuh = {}) => {
   }
 
   return {
+    person_id: personId,
     uname,
     nama_admin: namaAdmin,
     no_tlpn: noTlpn,
@@ -97,14 +114,11 @@ const tambahAdmin = async (tubuh = {}) => {
 };
 
 const ubahAdmin = async (unameInput, tubuh = {}) => {
-  const unameParam = ambilTeks(unameInput);
-  const adminAda = await adminModel.cariAdminByUname(unameParam);
-
+  const adminAda = await personModel.cariAdminByUname(ambilTeks(unameInput));
   if (!adminAda) {
     throw new AppError(404, 'Admin tidak ditemukan');
   }
 
-  const unameAsli = adminAda.uname;
   const namaAdmin = ambilTeks(tubuh.nama_admin);
   const noTlpn = ambilTeks(tubuh.no_tlpn);
   const alamat = ambilTeks(tubuh.alamat);
@@ -116,7 +130,7 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
   });
 
   if (noTlpn !== adminAda.no_tlpn) {
-    const teleponBentrok = await adminModel.cekNoTlpnAda(noTlpn, unameAsli);
+    const teleponBentrok = await personModel.cekNoTlpnAda(noTlpn, adminAda.person_id);
     if (teleponBentrok) {
       throw new AppError(409, 'Data sudah digunakan', {
         no_tlpn: 'Nomor telepon sudah digunakan'
@@ -125,7 +139,11 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
   }
 
   try {
-    await adminModel.ubahAdmin(unameAsli, { namaAdmin, noTlpn, alamat });
+    await personModel.ubahAdmin(adminAda.person_id, {
+      nama: namaAdmin,
+      noTlpn,
+      alamat
+    });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
       throw new AppError(409, 'Data sudah digunakan', {
@@ -137,7 +155,8 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
   }
 
   return {
-    uname: unameAsli,
+    person_id: adminAda.person_id,
+    uname: adminAda.uname,
     nama_admin: namaAdmin,
     no_tlpn: noTlpn,
     alamat,
@@ -149,14 +168,13 @@ const hapusAdmin = async (unameInput) => {
   const unameParam = ambilTeks(unameInput);
 
   await denganTransaksi(async (koneksi) => {
-    const adminAda = await adminModel.cariAdminByUname(unameParam, koneksi);
+    const adminAda = await personModel.cariAdminByUname(unameParam, koneksi);
     if (!adminAda) {
       throw new AppError(404, 'Admin tidak ditemukan');
     }
 
-    const unameAsli = adminAda.uname;
-    const adaLogBaru = await logModel.adaTransaksiBaruByUname(
-      unameAsli,
+    const adaLogBaru = await logModel.adaTransaksiBaruByPersonId(
+      adminAda.person_id,
       batasDuaBelasBulanLaluWIB(),
       koneksi
     );
@@ -168,25 +186,19 @@ const hapusAdmin = async (unameInput) => {
       );
     }
 
-    await akunModel.hapusPerangkatByUname(unameAsli, koneksi);
-    await logModel.hapusByUname(unameAsli, koneksi);
-    await adminModel.hapusAdmin(unameAsli, koneksi);
-    await akunModel.hapusAkun(unameAsli, koneksi);
+    await personModel.hapusPerangkatByPersonId(adminAda.person_id, koneksi);
+    await logModel.hapusByPersonId(adminAda.person_id, koneksi);
+    await personModel.hapusPerson(adminAda.person_id, koneksi);
   });
 };
 
-const ambilKonfigurasi = (jenis) => {
-  return KONFIGURASI_ANGGOTA[jenis];
-};
-
 const daftarAnggota = async (jenis, qInput) => {
-  const { peranDb } = ambilKonfigurasi(jenis);
-  const q = ambilTeks(qInput);
-  return asistenModel.daftarByPeran(peranDb, q);
+  const { peranDb } = KONFIGURASI_ANGGOTA[jenis];
+  return personModel.daftarByPeran(peranDb, ambilTeks(qInput));
 };
 
 const tambahAnggota = async (jenis, tubuh = {}) => {
-  const { peranDb } = ambilKonfigurasi(jenis);
+  const { peranDb } = KONFIGURASI_ANGGOTA[jenis];
   const uname = ambilTeks(tubuh.uname);
   const password = ambilPassword(tubuh.password);
   const nama = ambilTeks(tubuh.nama);
@@ -199,36 +211,46 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
     id_tele: validasiIdTele(idTele)
   });
 
-  const [akunAda, teleAda] = await Promise.all([
-    akunModel.cekUnameAda(uname),
-    asistenModel.cekIdTeleAda(idTele)
+  const [unameAda, teleAda] = await Promise.all([
+    personModel.cekUnameAda(uname),
+    personModel.cekIdTeleAda(idTele)
   ]);
 
   const kesalahanDuplikat = {};
-  if (akunAda) {
+  if (unameAda) {
     kesalahanDuplikat.uname = 'Uname sudah digunakan';
   }
   if (teleAda) {
     kesalahanDuplikat.id_tele = 'ID Telegram sudah digunakan';
   }
-
   if (Object.keys(kesalahanDuplikat).length > 0) {
     throw new AppError(409, 'Data sudah digunakan', kesalahanDuplikat);
   }
 
   const hashPassword = await bcrypt.hash(password, 10);
+  let personId;
 
   try {
     await denganTransaksi(async (koneksi) => {
-      await akunModel.tambahAkun(uname, hashPassword, koneksi);
-      await asistenModel.tambahAnggota(
-        { uname, nama, idTele, peranDb, status: 'Aktif' },
+      personId = await generatePersonId(koneksi);
+      await personModel.tambahPerson(
+        {
+          personId,
+          uname,
+          hashPassword,
+          nama,
+          jenisPersonel: peranDb,
+          noTlpn: null,
+          alamat: null,
+          idTele,
+          status: 'Aktif'
+        },
         koneksi
       );
     });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
-      const konflik = err.message.includes('id_tele')
+      const konflik = err.message.includes('uq_person_id_tele')
         ? { id_tele: 'ID Telegram sudah digunakan' }
         : { uname: 'Uname sudah digunakan' };
       throw new AppError(409, 'Data sudah digunakan', konflik);
@@ -238,6 +260,7 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
   }
 
   return {
+    person_id: personId,
     uname,
     nama,
     id_tele: idTele,
@@ -246,15 +269,16 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
 };
 
 const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
-  const { peranDb, label } = ambilKonfigurasi(jenis);
-  const unameParam = ambilTeks(unameInput);
-  const anggotaAda = await asistenModel.cariByUnameDanPeran(unameParam, peranDb);
+  const { peranDb, label } = KONFIGURASI_ANGGOTA[jenis];
+  const anggotaAda = await personModel.cariByUnameDanPeran(
+    ambilTeks(unameInput),
+    peranDb
+  );
 
   if (!anggotaAda) {
     throw new AppError(404, `${label} tidak ditemukan`);
   }
 
-  const unameAsli = anggotaAda.uname;
   const nama = ambilTeks(tubuh.nama);
   const idTele = ambilTeks(tubuh.id_tele);
   const statusInput =
@@ -273,7 +297,7 @@ const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
 
   const statusFinal = statusInput || anggotaAda.status;
   if (idTele !== anggotaAda.id_tele) {
-    const teleBentrok = await asistenModel.cekIdTeleAda(idTele, unameAsli);
+    const teleBentrok = await personModel.cekIdTeleAda(idTele, anggotaAda.person_id);
     if (teleBentrok) {
       throw new AppError(409, 'Data sudah digunakan', {
         id_tele: 'ID Telegram sudah digunakan'
@@ -282,7 +306,7 @@ const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
   }
 
   try {
-    await asistenModel.ubahAnggota(unameAsli, peranDb, {
+    await personModel.ubahPenerima(anggotaAda.person_id, {
       nama,
       idTele,
       status: statusFinal
@@ -298,7 +322,8 @@ const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
   }
 
   return {
-    uname: unameAsli,
+    person_id: anggotaAda.person_id,
+    uname: anggotaAda.uname,
     nama,
     id_tele: idTele,
     status: statusFinal
@@ -306,11 +331,11 @@ const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
 };
 
 const hapusAnggota = async (jenis, unameInput) => {
-  const { peranDb, label } = ambilKonfigurasi(jenis);
+  const { peranDb, label } = KONFIGURASI_ANGGOTA[jenis];
   const unameParam = ambilTeks(unameInput);
 
   await denganTransaksi(async (koneksi) => {
-    const anggotaAda = await asistenModel.cariByUnameDanPeran(
+    const anggotaAda = await personModel.cariByUnameDanPeran(
       unameParam,
       peranDb,
       koneksi
@@ -319,16 +344,16 @@ const hapusAnggota = async (jenis, unameInput) => {
       throw new AppError(404, `${label} tidak ditemukan`);
     }
 
-    const unameAsli = anggotaAda.uname;
+    const personId = anggotaAda.person_id;
     const batas12 = batasDuaBelasBulanLaluWIB();
     const batasTanggal12 = batas12.slice(0, 10);
 
     const [jumlahPeriode, adaPenugasanBaru, adaPengambilanBaru, adaLogBaru] =
       await Promise.all([
-        jadwalModel.hitungJumlahPeriode(unameAsli, koneksi),
-        jadwalModel.adaTransaksiBaruByUname(unameAsli, batas12, koneksi),
-        pengambilanModel.adaTransaksiBaruByUname(unameAsli, batasTanggal12, koneksi),
-        logModel.adaTransaksiBaruByUname(unameAsli, batas12, koneksi)
+        jadwalModel.hitungJumlahPeriode(personId, koneksi),
+        jadwalModel.adaTransaksiBaruByPersonId(personId, batas12, koneksi),
+        pengambilanModel.adaTransaksiBaruByPersonId(personId, batasTanggal12, koneksi),
+        logModel.adaTransaksiBaruByPersonId(personId, batas12, koneksi)
       ]);
 
     if (jumlahPeriode >= 2) {
@@ -345,19 +370,20 @@ const hapusAnggota = async (jenis, unameInput) => {
       );
     }
 
-    await pengambilanModel.hapusByUname(unameAsli, koneksi);
-    await jadwalModel.hapusByUname(unameAsli, koneksi);
-    await akunModel.hapusPerangkatByUname(unameAsli, koneksi);
-    await logModel.hapusByUname(unameAsli, koneksi);
-    await asistenModel.hapusAnggota(unameAsli, peranDb, koneksi);
-    await akunModel.hapusAkun(unameAsli, koneksi);
+    await pengambilanModel.hapusByPersonId(personId, koneksi);
+    await jadwalModel.hapusByPersonId(personId, koneksi);
+    await personModel.hapusPerangkatByPersonId(personId, koneksi);
+    await logModel.hapusByPersonId(personId, koneksi);
+    await personModel.hapusPerson(personId, koneksi);
   });
 };
 
 const resetPasswordAnggota = async (jenis, unameInput, tubuh = {}) => {
-  const { peranDb, label } = ambilKonfigurasi(jenis);
-  const unameParam = ambilTeks(unameInput);
-  const anggotaAda = await asistenModel.cariByUnameDanPeran(unameParam, peranDb);
+  const { peranDb, label } = KONFIGURASI_ANGGOTA[jenis];
+  const anggotaAda = await personModel.cariByUnameDanPeran(
+    ambilTeks(unameInput),
+    peranDb
+  );
 
   if (!anggotaAda) {
     throw new AppError(404, `${label} tidak ditemukan`);
@@ -369,28 +395,31 @@ const resetPasswordAnggota = async (jenis, unameInput, tubuh = {}) => {
   });
 
   const hashPassword = await bcrypt.hash(passwordBaru, 10);
-  await akunModel.ubahPassword(anggotaAda.uname, hashPassword);
+  await personModel.ubahPassword(anggotaAda.person_id, hashPassword);
 };
 
 const informasiSaya = async (uname) => {
   const hariIni = namaHariWIB();
   const tanggalHariIni = tanggalHariIniWIB();
 
-  const [profil, periodeAktif, sudahMengambil] = await Promise.all([
-    asistenModel.cariAnggotaByUname(uname),
-    periodeModel.ambilPeriodeAktif(),
-    pengambilanModel.sudahMengambilPadaTanggal(uname, tanggalHariIni)
+  const [profil, periodeAktif] = await Promise.all([
+    personModel.cariPenerimaByUname(uname),
+    periodeModel.ambilPeriodeAktif()
   ]);
 
   if (!profil || profil.status !== 'Aktif') {
     throw new AppError(404, 'Akun tidak ditemukan');
   }
 
-  const daftarHari = periodeAktif
-    ? await jadwalModel.daftarHariMengajar(profil.uname, periodeAktif.periode_id)
-    : [];
+  const [daftarHari, sudahMengambil] = await Promise.all([
+    periodeAktif
+      ? jadwalModel.daftarHariMengajar(profil.person_id, periodeAktif.periode_id)
+      : Promise.resolve([]),
+    pengambilanModel.sudahMengambilPadaTanggal(profil.person_id, tanggalHariIni)
+  ]);
 
   return {
+    person_id: profil.person_id,
     uname: profil.uname,
     nama: profil.nama,
     jenis: petakanPeranPublik(profil.peran),
@@ -411,7 +440,7 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
     password_baru: validasiPassword(passwordBaru, 'Password baru')
   });
 
-  const akun = await akunModel.cariAkunUntukGantiPassword(uname);
+  const akun = await personModel.cariPassByUname(uname);
   if (!akun) {
     throw new AppError(404, 'Akun tidak ditemukan');
   }
@@ -424,7 +453,7 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
   }
 
   const hashBaru = await bcrypt.hash(passwordBaru, 10);
-  await akunModel.ubahPassword(akun.uname, hashBaru);
+  await personModel.ubahPassword(akun.person_id, hashBaru);
 };
 
 module.exports = {

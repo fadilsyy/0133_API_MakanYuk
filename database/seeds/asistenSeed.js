@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 
 const { denganTransaksi } = require('../../config/db');
 const { ambilPasswordDefaultSeed } = require('../../config/env');
-const akunModel = require('../../models/akunModel');
+const personModel = require('../../models/personModel');
 
 const DATA_ASISTEN = [
   // 15 Asisten Dosen
@@ -31,7 +31,7 @@ const DATA_ASISTEN = [
 
 const seedAsisten = async () => {
   const daftarSudahAda = new Set(
-    await akunModel.daftarUnameAda(DATA_ASISTEN.map(([uname]) => uname))
+    await personModel.daftarUnameAda(DATA_ASISTEN.map(([uname]) => uname))
   );
   const dataBaru = DATA_ASISTEN.filter(([uname]) => !daftarSudahAda.has(uname));
 
@@ -40,13 +40,20 @@ const seedAsisten = async () => {
   }
 
   const hashDefault = await bcrypt.hash(ambilPasswordDefaultSeed(), 10);
-  const barisAkun = dataBaru.map(([uname]) => [uname, hashDefault]);
 
   await denganTransaksi(async (koneksi) => {
-    await koneksi.query('INSERT IGNORE INTO akun (uname, pass) VALUES ?', [barisAkun]);
+    let nomor = await personModel.ambilNomorIdBerikutnya(koneksi);
+    const baris = dataBaru.map(([uname, nama, idTele, peranDb, status]) => {
+      const personId = `PS-${String(nomor).padStart(3, '0')}`;
+      nomor += 1;
+      return [personId, uname, hashDefault, nama, peranDb, null, null, idTele, status];
+    });
+
     await koneksi.query(
-      'INSERT IGNORE INTO asisten (uname, nama, id_tele, peran, status) VALUES ?',
-      [dataBaru]
+      `INSERT IGNORE INTO person (
+        person_id, uname, pass, nama, jenis_personel, no_tlpn, alamat, id_tele, status
+      ) VALUES ?`,
+      [baris]
     );
   });
 

@@ -2,40 +2,45 @@ const bcrypt = require('bcryptjs');
 
 const { denganTransaksi } = require('../../config/db');
 const { ambilConfigSuperAdmin } = require('../../config/env');
-const akunModel = require('../../models/akunModel');
-const adminModel = require('../../models/adminModel');
+const personModel = require('../../models/personModel');
 
 const seedSuperAdmin = async () => {
   const dataSuperAdmin = ambilConfigSuperAdmin();
 
-  const superAdminAda = await adminModel.cariSuperAdmin();
+  const superAdminAda = await personModel.cariSuperAdmin();
   if (superAdminAda) {
     return 'Super Admin sudah ada, dilewati.';
   }
 
-  const [akunAda, noTlpnAda] = await Promise.all([
-    akunModel.cekUnameAda(dataSuperAdmin.uname),
-    adminModel.cekNoTlpnAda(dataSuperAdmin.no_tlpn)
+  const [unameAda, noTlpnAda] = await Promise.all([
+    personModel.cekUnameAda(dataSuperAdmin.uname),
+    personModel.cekNoTlpnAda(dataSuperAdmin.no_tlpn)
   ]);
 
-  if (akunAda) {
-    throw new Error(`Uname '${dataSuperAdmin.uname}' sudah dipakai di tabel akun.`);
+  if (unameAda) {
+    throw new Error(`Uname '${dataSuperAdmin.uname}' sudah dipakai di tabel person.`);
   }
   if (noTlpnAda) {
-    throw new Error(`Nomor telepon '${dataSuperAdmin.no_tlpn}' sudah dipakai di tabel admin.`);
+    throw new Error(`Nomor telepon '${dataSuperAdmin.no_tlpn}' sudah dipakai di tabel person.`);
   }
 
   const hashPassword = await bcrypt.hash(dataSuperAdmin.password, 10);
 
   await denganTransaksi(async (koneksi) => {
-    await akunModel.tambahAkun(dataSuperAdmin.uname, hashPassword, koneksi);
-    await adminModel.tambahAdmin(
+    const nomorBaru = await personModel.ambilNomorIdBerikutnya(koneksi);
+    const personId = `PS-${String(nomorBaru).padStart(3, '0')}`;
+
+    await personModel.tambahPerson(
       {
+        personId,
         uname: dataSuperAdmin.uname,
-        namaAdmin: dataSuperAdmin.nama_admin,
+        hashPassword,
+        nama: dataSuperAdmin.nama_admin,
+        jenisPersonel: 'Super Admin',
         noTlpn: dataSuperAdmin.no_tlpn,
         alamat: dataSuperAdmin.alamat,
-        peran: 'Super Admin'
+        idTele: null,
+        status: 'Aktif'
       },
       koneksi
     );

@@ -2,25 +2,25 @@ const pool = require('../config/db');
 const { buatPolaLike } = require('../utils/validasi');
 
 const SELECT_JADWAL_DASAR = `SELECT
-      p.penugasan_id,
+      pn.penugasan_id,
+      pn.person_id,
       p.uname,
-      a.nama,
-      CASE WHEN a.peran = 'Asisten Dosen' THEN 'Asisten' ELSE a.peran END AS jenis,
-      p.matakuliah_id,
-      mk.kode_mk,
+      p.nama,
+      CASE WHEN p.jenis_personel = 'Asisten Dosen' THEN 'Asisten' ELSE p.jenis_personel END AS jenis,
+      pn.kode_mk,
       mk.nama_matakuliah,
-      p.hari,
-      p.periode_id,
+      pn.hari,
+      pn.periode_id,
       pa.tahun_ajaran,
       pa.semester,
-      p.created_at
-    FROM penugasan_hari p
-    INNER JOIN asisten a ON a.uname = p.uname
-    INNER JOIN matakuliah mk ON mk.matakuliah_id = p.matakuliah_id
-    INNER JOIN periode_akademik pa ON pa.periode_id = p.periode_id`;
+      pn.created_at
+    FROM penugasan pn
+    INNER JOIN person p ON p.person_id = pn.person_id
+    INNER JOIN matakuliah mk ON mk.kode_mk = pn.kode_mk
+    INNER JOIN periode_akademik pa ON pa.periode_id = pn.periode_id`;
 
 const daftarJadwal = async ({ periodeId, uname, q }, koneksi = pool) => {
-  const kondisi = ['p.periode_id = ?'];
+  const kondisi = ['pn.periode_id = ?'];
   const parameter = [periodeId];
 
   if (uname) {
@@ -31,7 +31,7 @@ const daftarJadwal = async ({ periodeId, uname, q }, koneksi = pool) => {
   if (q) {
     const pola = buatPolaLike(q);
     kondisi.push(
-      '(p.uname LIKE ? OR a.nama LIKE ? OR p.hari LIKE ? OR mk.kode_mk LIKE ? OR mk.nama_matakuliah LIKE ?)'
+      '(p.uname LIKE ? OR p.nama LIKE ? OR pn.hari LIKE ? OR pn.kode_mk LIKE ? OR mk.nama_matakuliah LIKE ?)'
     );
     parameter.push(pola, pola, pola, pola, pola);
   }
@@ -39,33 +39,33 @@ const daftarJadwal = async ({ periodeId, uname, q }, koneksi = pool) => {
   const [baris] = await koneksi.query(
     `${SELECT_JADWAL_DASAR}
      WHERE ${kondisi.join(' AND ')}
-     ORDER BY FIELD(p.hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC, a.nama ASC, mk.kode_mk ASC`,
+     ORDER BY FIELD(pn.hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC, p.nama ASC, pn.kode_mk ASC`,
     parameter
   );
   return baris;
 };
 
 const cariJadwalSpesifik = async (
-  { uname, hari, matakuliahId, periodeId },
+  { uname, hari, kodeMk, periodeId },
   koneksi = pool
 ) => {
-  const kondisi = ['p.uname = ?', 'p.hari = ?'];
+  const kondisi = ['p.uname = ?', 'pn.hari = ?'];
   const parameter = [uname, hari];
 
-  if (matakuliahId) {
-    kondisi.push('p.matakuliah_id = ?');
-    parameter.push(matakuliahId);
+  if (kodeMk) {
+    kondisi.push('pn.kode_mk = ?');
+    parameter.push(kodeMk);
   }
 
   if (periodeId) {
-    kondisi.push('p.periode_id = ?');
+    kondisi.push('pn.periode_id = ?');
     parameter.push(periodeId);
   }
 
   const [baris] = await koneksi.query(
     `${SELECT_JADWAL_DASAR}
      WHERE ${kondisi.join(' AND ')}
-     ORDER BY pa.tahun_ajaran DESC, FIELD(pa.semester, 'Genap', 'Ganjil') ASC, p.penugasan_id DESC
+     ORDER BY pa.tahun_ajaran DESC, FIELD(pa.semester, 'Genap', 'Ganjil') ASC, pn.penugasan_id DESC
      LIMIT 1`,
     parameter
   );
@@ -73,11 +73,11 @@ const cariJadwalSpesifik = async (
 };
 
 const cekDuplikat = async (
-  { uname, matakuliahId, hari, periodeId, kecualikanPenugasanId = null },
+  { personId, kodeMk, hari, periodeId, kecualikanPenugasanId = null },
   koneksi = pool
 ) => {
-  const kondisi = ['uname = ?', 'matakuliah_id = ?', 'hari = ?', 'periode_id = ?'];
-  const parameter = [uname, matakuliahId, hari, periodeId];
+  const kondisi = ['person_id = ?', 'kode_mk = ?', 'hari = ?', 'periode_id = ?'];
+  const parameter = [personId, kodeMk, hari, periodeId];
 
   if (kecualikanPenugasanId) {
     kondisi.push('penugasan_id <> ?');
@@ -86,7 +86,7 @@ const cekDuplikat = async (
 
   const [baris] = await koneksi.query(
     `SELECT penugasan_id
-     FROM penugasan_hari
+     FROM penugasan
      WHERE ${kondisi.join(' AND ')}
      LIMIT 1`,
     parameter
@@ -97,60 +97,66 @@ const cekDuplikat = async (
 
 const ambilNomorIdBerikutnya = async (koneksi) => {
   const [barisMaks] = await koneksi.query(
-    'SELECT MAX(CAST(SUBSTRING(penugasan_id, 4) AS UNSIGNED)) AS maks_id FROM penugasan_hari FOR UPDATE'
+    'SELECT MAX(CAST(SUBSTRING(penugasan_id, 4) AS UNSIGNED)) AS maks_id FROM penugasan FOR UPDATE'
   );
 
   return Number(barisMaks[0]?.maks_id || 0) + 1;
 };
 
 const tambahJadwal = async (
-  { penugasanId, uname, matakuliahId, periodeId, hari, createdAt },
+  { penugasanId, personId, kodeMk, periodeId, hari, createdAt },
   koneksi
 ) => {
   await koneksi.query(
-    'INSERT INTO penugasan_hari (penugasan_id, uname, matakuliah_id, periode_id, hari, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    [penugasanId, uname, matakuliahId, periodeId, hari, createdAt]
+    'INSERT INTO penugasan (penugasan_id, person_id, kode_mk, periode_id, hari, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [penugasanId, personId, kodeMk, periodeId, hari, createdAt]
   );
 };
 
 const daftarTargetHapus = async (
-  { uname, hari, matakuliahId, periodeId },
+  { uname, hari, kodeMk, periodeId },
   koneksi = pool
 ) => {
-  let sql = 'SELECT penugasan_id, created_at FROM penugasan_hari WHERE uname = ? AND hari = ?';
+  const kondisi = ['p.uname = ?', 'pn.hari = ?'];
   const parameter = [uname, hari];
 
-  if (matakuliahId) {
-    sql += ' AND matakuliah_id = ?';
-    parameter.push(matakuliahId);
+  if (kodeMk) {
+    kondisi.push('pn.kode_mk = ?');
+    parameter.push(kodeMk);
   }
 
   if (periodeId) {
-    sql += ' AND periode_id = ?';
+    kondisi.push('pn.periode_id = ?');
     parameter.push(periodeId);
   }
 
-  const [baris] = await koneksi.query(sql, parameter);
+  const [baris] = await koneksi.query(
+    `SELECT pn.penugasan_id, pn.created_at
+     FROM penugasan pn
+     INNER JOIN person p ON p.person_id = pn.person_id
+     WHERE ${kondisi.join(' AND ')}`,
+    parameter
+  );
   return baris;
 };
 
-const adaTransaksiBaruByUname = async (
-  uname,
+const adaTransaksiBaruByPersonId = async (
+  personId,
   batasDuaBelasBulan,
   koneksi = pool
 ) => {
   const [baris] = await koneksi.query(
-    'SELECT penugasan_id FROM penugasan_hari WHERE uname = ? AND created_at > ? LIMIT 1',
-    [uname, batasDuaBelasBulan]
+    'SELECT penugasan_id FROM penugasan WHERE person_id = ? AND created_at > ? LIMIT 1',
+    [personId, batasDuaBelasBulan]
   );
 
   return baris.length > 0;
 };
 
-const ubahJadwal = async (penugasanId, { hari, matakuliahId }, koneksi = pool) => {
+const ubahJadwal = async (penugasanId, { hari, kodeMk }, koneksi = pool) => {
   const [hasil] = await koneksi.query(
-    'UPDATE penugasan_hari SET hari = ?, matakuliah_id = ? WHERE penugasan_id = ?',
-    [hari, matakuliahId, penugasanId]
+    'UPDATE penugasan SET hari = ?, kode_mk = ? WHERE penugasan_id = ?',
+    [hari, kodeMk, penugasanId]
   );
 
   return hasil.affectedRows;
@@ -162,7 +168,7 @@ const hapusByIds = async (daftarId, koneksi = pool) => {
   }
 
   const [hasil] = await koneksi.query(
-    'DELETE FROM penugasan_hari WHERE penugasan_id IN (?)',
+    'DELETE FROM penugasan WHERE penugasan_id IN (?)',
     [daftarId]
   );
   return hasil.affectedRows;
@@ -170,41 +176,41 @@ const hapusByIds = async (daftarId, koneksi = pool) => {
 
 const hitungRingkasanHariIni = async ({ hari, periodeId }, koneksi = pool) => {
   const [baris] = await koneksi.query(
-    `SELECT COUNT(DISTINCT p.uname) AS jumlah
-     FROM penugasan_hari p
-     INNER JOIN asisten a ON a.uname = p.uname
-     WHERE p.hari = ? AND p.periode_id = ? AND a.status = ?`,
+    `SELECT COUNT(DISTINCT pn.person_id) AS jumlah
+     FROM penugasan pn
+     INNER JOIN person p ON p.person_id = pn.person_id
+     WHERE pn.hari = ? AND pn.periode_id = ? AND p.status = ?`,
     [hari, periodeId, 'Aktif']
   );
 
   return Number(baris[0]?.jumlah || 0);
 };
 
-const daftarHariMengajar = async (uname, periodeId, koneksi = pool) => {
+const daftarHariMengajar = async (personId, periodeId, koneksi = pool) => {
   const [baris] = await koneksi.query(
     `SELECT DISTINCT hari
-     FROM penugasan_hari
-     WHERE uname = ? AND periode_id = ?
+     FROM penugasan
+     WHERE person_id = ? AND periode_id = ?
      ORDER BY FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC`,
-    [uname, periodeId]
+    [personId, periodeId]
   );
 
   return baris.map((item) => item.hari);
 };
 
-const hitungJumlahPeriode = async (uname, koneksi = pool) => {
+const hitungJumlahPeriode = async (personId, koneksi = pool) => {
   const [baris] = await koneksi.query(
-    'SELECT COUNT(DISTINCT periode_id) AS jumlah FROM penugasan_hari WHERE uname = ?',
-    [uname]
+    'SELECT COUNT(DISTINCT periode_id) AS jumlah FROM penugasan WHERE person_id = ?',
+    [personId]
   );
 
   return Number(baris[0]?.jumlah || 0);
 };
 
-const hapusByUname = async (uname, koneksi = pool) => {
+const hapusByPersonId = async (personId, koneksi = pool) => {
   const [hasil] = await koneksi.query(
-    'DELETE FROM penugasan_hari WHERE uname = ?',
-    [uname]
+    'DELETE FROM penugasan WHERE person_id = ?',
+    [personId]
   );
 
   return hasil.affectedRows;
@@ -217,11 +223,11 @@ module.exports = {
   ambilNomorIdBerikutnya,
   tambahJadwal,
   daftarTargetHapus,
-  adaTransaksiBaruByUname,
+  adaTransaksiBaruByPersonId,
   ubahJadwal,
   hapusByIds,
   hitungRingkasanHariIni,
   daftarHariMengajar,
   hitungJumlahPeriode,
-  hapusByUname
+  hapusByPersonId
 };

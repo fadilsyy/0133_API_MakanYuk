@@ -1,34 +1,34 @@
 const pool = require('../config/db');
 
-const sudahMengambilPadaTanggal = async (uname, tanggal, koneksi = pool) => {
+const sudahMengambilPadaTanggal = async (personId, tanggal, koneksi = pool) => {
   const [baris] = await koneksi.query(
     `SELECT pengambilan_id
      FROM pengambilan_harian
-     WHERE uname = ? AND tanggal = ?
+     WHERE person_id = ? AND tanggal = ?
      LIMIT 1`,
-    [uname, tanggal]
+    [personId, tanggal]
   );
 
   return baris.length > 0;
 };
 
-const adaTransaksiBaruByUname = async (
-  uname,
+const adaTransaksiBaruByPersonId = async (
+  personId,
   batasTanggalDuaBelasBulan,
   koneksi = pool
 ) => {
   const [baris] = await koneksi.query(
-    'SELECT pengambilan_id FROM pengambilan_harian WHERE uname = ? AND tanggal > ? LIMIT 1',
-    [uname, batasTanggalDuaBelasBulan]
+    'SELECT pengambilan_id FROM pengambilan_harian WHERE person_id = ? AND tanggal > ? LIMIT 1',
+    [personId, batasTanggalDuaBelasBulan]
   );
 
   return baris.length > 0;
 };
 
-const hapusByUname = async (uname, koneksi = pool) => {
+const hapusByPersonId = async (personId, koneksi = pool) => {
   const [hasil] = await koneksi.query(
-    'DELETE FROM pengambilan_harian WHERE uname = ?',
-    [uname]
+    'DELETE FROM pengambilan_harian WHERE person_id = ?',
+    [personId]
   );
 
   return hasil.affectedRows;
@@ -36,6 +36,6 @@ const hapusByUname = async (uname, koneksi = pool) => {
 
 module.exports = {
   sudahMengambilPadaTanggal,
-  adaTransaksiBaruByUname,
-  hapusByUname
+  adaTransaksiBaruByPersonId,
+  hapusByPersonId
 };

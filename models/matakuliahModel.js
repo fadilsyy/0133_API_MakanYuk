@@ -1,17 +1,17 @@
 const pool = require('../config/db');
 
-const cariById = async (matakuliahId, koneksi = pool) => {
+const cariByKode = async (kodeMk, koneksi = pool) => {
   const [baris] = await koneksi.query(
-    `SELECT matakuliah_id, kode_mk, nama_matakuliah
+    `SELECT kode_mk, nama_matakuliah
      FROM matakuliah
-     WHERE matakuliah_id = ?
+     WHERE kode_mk = ?
      LIMIT 1`,
-    [matakuliahId]
+    [kodeMk]
   );
 
   return baris.length > 0 ? baris[0] : null;
 };
 
 module.exports = {
-  cariById
+  cariByKode
 };
