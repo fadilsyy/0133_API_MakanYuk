@@ -36,12 +36,6 @@ CREATE TABLE IF NOT EXISTS admin (
   PRIMARY KEY (uname),
   UNIQUE KEY uq_admin_no_tlpn (no_tlpn),
   CONSTRAINT fk_admin_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT chk_admin_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
-  ),
   CONSTRAINT chk_admin_nama CHECK (
     nama_admin = TRIM(nama_admin)
     AND CHAR_LENGTH(nama_admin) BETWEEN 2 AND 50
@@ -71,12 +65,6 @@ CREATE TABLE IF NOT EXISTS asisten (
   PRIMARY KEY (uname),
   UNIQUE KEY uq_asisten_id_tele (id_tele),
   CONSTRAINT fk_asisten_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT chk_asisten_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
-  ),
   CONSTRAINT chk_asisten_nama CHECK (
     nama = TRIM(nama)
     AND CHAR_LENGTH(nama) BETWEEN 2 AND 50
@@ -156,22 +144,6 @@ CREATE TABLE IF NOT EXISTS penugasan_hari (
     AND CHAR_LENGTH(penugasan_id) = 6
     AND penugasan_id REGEXP '^PH-[0-9]{3}$'
   ),
-  CONSTRAINT chk_penugasan_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
-  ),
-  CONSTRAINT chk_penugasan_matakuliah_id CHECK (
-    matakuliah_id = TRIM(matakuliah_id)
-    AND CHAR_LENGTH(matakuliah_id) = 6
-    AND matakuliah_id REGEXP '^MK-[0-9]{3}$'
-  ),
-  CONSTRAINT chk_penugasan_periode_id CHECK (
-    periode_id = TRIM(periode_id)
-    AND CHAR_LENGTH(periode_id) = 6
-    AND periode_id REGEXP '^PR-[0-9]{3}$'
-  ),
   CONSTRAINT chk_penugasan_hari CHECK (hari IN ('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu')),
   CONSTRAINT chk_penugasan_created_at CHECK (
     created_at BETWEEN '2024-01-01 00:00:00' AND '2100-12-31 23:59:59'
@@ -194,17 +166,6 @@ CREATE TABLE IF NOT EXISTS pengambilan_harian (
     AND CHAR_LENGTH(pengambilan_id) = 6
     AND pengambilan_id REGEXP '^PG-[0-9]{3}$'
   ),
-  CONSTRAINT chk_pengambilan_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
-  ),
-  CONSTRAINT chk_pengambilan_periode_id CHECK (
-    periode_id = TRIM(periode_id)
-    AND CHAR_LENGTH(periode_id) = 6
-    AND periode_id REGEXP '^PR-[0-9]{3}$'
-  ),
   CONSTRAINT chk_pengambilan_tanggal CHECK (
     tanggal BETWEEN '2024-01-01' AND '2100-12-31'
   )
@@ -216,12 +177,6 @@ CREATE TABLE IF NOT EXISTS perangkat (
   PRIMARY KEY (fcm_token),
   INDEX idx_perangkat_uname (uname),
   CONSTRAINT fk_perangkat_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT chk_perangkat_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
-  ),
   CONSTRAINT chk_perangkat_fcm_token CHECK (
     fcm_token = TRIM(fcm_token)
     AND CHAR_LENGTH(fcm_token) BETWEEN 20 AND 255
@@ -238,12 +193,6 @@ CREATE TABLE IF NOT EXISTS log_broadcast (
   INDEX idx_log_broadcast_waktu_kirim (waktu_kirim),
   INDEX idx_log_broadcast_uname (uname),
   CONSTRAINT fk_log_broadcast_akun FOREIGN KEY (uname) REFERENCES akun(uname) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT chk_log_uname CHECK (
-    uname = TRIM(uname)
-    AND CHAR_LENGTH(uname) BETWEEN 3 AND 15
-    AND uname REGEXP '^[A-Za-z0-9._-]+$'
-    AND uname NOT REGEXP '--|\\.\\.'
-  ),
   CONSTRAINT chk_log_waktu_kirim CHECK (
     waktu_kirim BETWEEN '2024-01-01 00:00:00' AND '2100-12-31 23:59:59'
   ),
