@@ -287,14 +287,6 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname admin harus terdaftar di tabel akun';
   END IF;
-  -- IF EXISTS (SELECT 1 FROM asisten WHERE uname = NEW.uname)
-  --    OR EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
-  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Asisten atau Instruktur';
-  -- END IF;
-  -- IF NEW.peran = 'Super Admin'
-  --    AND EXISTS (SELECT 1 FROM admin WHERE peran = 'Super Admin') THEN
-  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Hanya boleh ada satu akun Super Admin';
-  -- END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_admin_bu_keamanan$$
@@ -332,10 +324,6 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM akun WHERE uname = NEW.uname) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname asisten harus terdaftar di tabel akun';
   END IF;
-  -- IF EXISTS (SELECT 1 FROM admin WHERE uname = NEW.uname)
-  --    OR EXISTS (SELECT 1 FROM instruktur WHERE uname = NEW.uname) THEN
-  --   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uname sudah terdaftar pada peran Admin atau Instruktur';
-  -- END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_asisten_bu_keamanan$$
@@ -555,9 +543,11 @@ BEGIN
   IF EXISTS (
     SELECT 1
     FROM penugasan_hari ph
+    JOIN asisten a ON a.uname = ph.uname
     WHERE ph.uname = p_uname
       AND ph.hari = p_hari
       AND ph.periode_id = fn_periode_aktif()
+      AND a.status = 'Aktif'
   ) THEN
     RETURN 1;
   END IF;
@@ -617,6 +607,7 @@ SELECT
   ph.uname,
   p.nama,
   p.jenis,
+  p.status,
   ph.matakuliah_id,
   mk.kode_mk,
   mk.nama_matakuliah,
@@ -637,7 +628,9 @@ SELECT
   pa.tahun_ajaran,
   CAST(COUNT(DISTINCT ph.uname) AS UNSIGNED) AS jumlah_makan_siang
 FROM penugasan_hari ph
+JOIN asisten a ON a.uname = ph.uname
 JOIN periode_akademik pa ON pa.periode_id = ph.periode_id
+WHERE a.status = 'Aktif'
 GROUP BY ph.hari, ph.periode_id, pa.semester, pa.tahun_ajaran;
 
 CREATE OR REPLACE VIEW v_target_broadcast_hari_ini AS
@@ -656,6 +649,7 @@ LEFT JOIN perangkat pr
   ON pr.uname = jm.uname
 WHERE jm.periode_id = (fn_periode_aktif() COLLATE utf8mb4_unicode_ci)
   AND jm.hari = (fn_nama_hari_wib(CAST(fn_waktu_wib() AS DATE)) COLLATE utf8mb4_unicode_ci)
+  AND jm.status = 'Aktif'
   AND pg.pengambilan_id IS NULL;
 
 CREATE OR REPLACE VIEW v_log_broadcast_detail AS
@@ -881,6 +875,10 @@ BEGIN
 
   IF v_ada_akun = 0 OR fn_peran_akun(p_uname) NOT IN ('Asisten Dosen', 'Instruktur') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun bukan Asisten Dosen atau Instruktur terdaftar';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM asisten WHERE uname = p_uname AND status = 'Aktif') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Akun Asisten Dosen atau Instruktur tidak aktif';
   END IF;
 
   IF v_hari_wib = 'Minggu' OR fn_punya_jadwal_hari(p_uname, v_hari_wib) = 0 THEN
@@ -1192,248 +1190,7 @@ STARTS CURRENT_TIMESTAMP
 DO
   CALL sp_hapus_log_lama()$$
 
--- ============================================================================
--- Data Dummy Realistis (Idempoten):
--- 1 Periode Akademik, 8 Mata Kuliah, 3 Admin, 15 Asisten, 5 Instruktur,
--- Penugasan, Perangkat, Pengambilan Hari Ini, dan Log Broadcast 2 Bulan Acak
--- Catatan: Super Admin tetap dibuat via seed.js dari .env (SRS Bab 2.3 & NFR-14)
--- ============================================================================
-
-DROP PROCEDURE IF EXISTS sp_seed_data_dummy$$
-CREATE PROCEDURE sp_seed_data_dummy()
-BEGIN
-  DECLARE v_hash_default VARCHAR(60) DEFAULT '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
-  DECLARE v_tgl_wib DATE;
-  DECLARE v_hari_wib VARCHAR(6);
-  DECLARE v_jumlah_pengambilan INT DEFAULT 0;
-  DECLARE v_jumlah_log INT DEFAULT 0;
-  DECLARE v_total_penerima INT DEFAULT 0;
-
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION
-  BEGIN
-    ROLLBACK;
-    RESIGNAL;
-  END;
-
-  SET v_tgl_wib = CAST(fn_waktu_wib() AS DATE);
-  SET v_hari_wib = fn_nama_hari_wib(v_tgl_wib);
-
-  START TRANSACTION;
-
-  -- 1. Periode Akademik
-  INSERT IGNORE INTO periode_akademik (periode_id, tahun_ajaran, semester) VALUES
-    ('PR-001', '2026/2027', 'Ganjil');
-
-  -- 2. Master Mata Kuliah
-  INSERT IGNORE INTO matakuliah (matakuliah_id, kode_mk, nama_matakuliah) VALUES
-    ('MK-001', 'IF101', 'Algoritma dan Pemrograman'),
-    ('MK-002', 'IF201', 'Struktur Data'),
-    ('MK-003', 'IF202', 'Basis Data'),
-    ('MK-004', 'IF203', 'Pemrograman Web'),
-    ('MK-005', 'IF301', 'Jaringan Komputer'),
-    ('MK-006', 'IF302', 'Sistem Operasi'),
-    ('MK-007', 'IF303', 'Pemrograman Aplikasi Mobile'),
-    ('MK-008', 'IF304', 'Rekayasa Perangkat Lunak');
-
-  -- 2. Akun untuk 3 Admin, 15 Asisten, dan 5 Instruktur (23 akun)
-  INSERT IGNORE INTO akun (uname, pass) VALUES
-    -- 3 Admin
-    ('adm.hendri', v_hash_default),
-    ('adm.ratna', v_hash_default),
-    ('adm.taufik', v_hash_default),
-    -- 15 Asisten
-    ('rizky.pratama', v_hash_default),
-    ('nadia.putri', v_hash_default),
-    ('fajar.nugroho', v_hash_default),
-    ('siti.rahma', v_hash_default),
-    ('dimas.saputra', v_hash_default),
-    ('aulia.azzahra', v_hash_default),
-    ('bagas.wijaya', v_hash_default),
-    ('intan.permata', v_hash_default),
-    ('rehan.hidayat', v_hash_default),
-    ('salma.hanifah', v_hash_default),
-    ('ilham.maulana', v_hash_default),
-    ('dewi.lestari', v_hash_default),
-    ('farhan.akbar', v_hash_default),
-    ('tiara.kusuma', v_hash_default),
-    ('yusuf.hakim', v_hash_default),
-    -- 5 Instruktur
-    ('ins.budi', v_hash_default),
-    ('ins.rina', v_hash_default),
-    ('ins.agus', v_hash_default),
-    ('ins.maya', v_hash_default),
-    ('ins.hendra', v_hash_default);
-
-  -- 3. Profil 3 Admin (peran = 'Admin', bukan Super Admin)
-  INSERT IGNORE INTO admin (uname, nama_admin, no_tlpn, alamat, peran) VALUES
-    ('adm.hendri', 'Hendri Kurniawan', '081227100101', 'Jl. Brawijaya No. 12, Kasihan, Bantul', 'Admin'),
-    ('adm.ratna', 'Ratna Sari Dewi', '081227100102', 'Jl. Ringroad Barat No. 45, Gamping, Sleman', 'Admin'),
-    ('adm.taufik', 'Taufik Hidayatullah', '081227100103', 'Jl. Wates KM 5, Ambarketawang, Sleman', 'Admin');
-
-  -- 4. Profil 15 Asisten Dosen & 5 Instruktur Laboratorium
-  INSERT IGNORE INTO asisten (uname, nama, id_tele, peran, status) VALUES
-    ('rizky.pratama', 'Rizky Pratama', '@rizky_pratama', 'Asisten Dosen', 'Aktif'),
-    ('nadia.putri', 'Nadia Putri Utami', '@nadia_putri', 'Asisten Dosen', 'Aktif'),
-    ('fajar.nugroho', 'Fajar Nugroho', '@fajar_nugroho', 'Asisten Dosen', 'Aktif'),
-    ('siti.rahma', 'Siti Rahmawati', '@siti_rahmawati', 'Asisten Dosen', 'Aktif'),
-    ('dimas.saputra', 'Dimas Adi Saputra', '@dimas_saputra', 'Asisten Dosen', 'Aktif'),
-    ('aulia.azzahra', 'Aulia Azzahra', '@aulia_azzahra', 'Asisten Dosen', 'Aktif'),
-    ('bagas.wijaya', 'Bagas Dwi Wijaya', '@bagas_wijaya', 'Asisten Dosen', 'Aktif'),
-    ('intan.permata', 'Intan Permata Sari', '@intan_permata', 'Asisten Dosen', 'Aktif'),
-    ('rehan.hidayat', 'Rehan Nur Hidayat', '@rehan_hidayat', 'Asisten Dosen', 'Aktif'),
-    ('salma.hanifah', 'Salma Nur Hanifah', '@salma_hanifah', 'Asisten Dosen', 'Aktif'),
-    ('ilham.maulana', 'Ilham Maulana', '@ilham_maulana', 'Asisten Dosen', 'Aktif'),
-    ('dewi.lestari', 'Dewi Lestari', '@dewi_lestari', 'Asisten Dosen', 'Aktif'),
-    ('farhan.akbar', 'Farhan Akbar', '@farhan_akbar', 'Asisten Dosen', 'Aktif'),
-    ('tiara.kusuma', 'Tiara Kusuma Wardani', '@tiara_kusuma', 'Asisten Dosen', 'Aktif'),
-    ('yusuf.hakim', 'Yusuf Abdul Hakim', '@yusuf_hakim', 'Asisten Dosen', 'Aktif'),
-    ('ins.budi', 'Budi Santoso', '@budi_santoso_lab', 'Instruktur', 'Aktif'),
-    ('ins.rina', 'Rina Oktaviani', '@rina_oktaviani', 'Instruktur', 'Aktif'),
-    ('ins.agus', 'Agus Setiawan', '@agus_setiawan_lab', 'Instruktur', 'Aktif'),
-    ('ins.maya', 'Maya Puspitasari', '@maya_puspita', 'Instruktur', 'Aktif'),
-    ('ins.hendra', 'Hendra Wijaya', '@hendra_wijaya_lab', 'Instruktur', 'Aktif');
-
-  -- 5. Penugasan Hari Mengajar (Senin s.d. Sabtu)
-  INSERT IGNORE INTO penugasan_hari (penugasan_id, uname, matakuliah_id, periode_id, hari) VALUES
-    -- Asisten Dosen
-    ('PH-001', 'rizky.pratama', 'MK-001', 'PR-001', 'Senin'),
-    ('PH-002', 'rizky.pratama', 'MK-002', 'PR-001', 'Rabu'),
-    ('PH-003', 'rizky.pratama', 'MK-003', 'PR-001', 'Jumat'),
-    ('PH-004', 'nadia.putri', 'MK-001', 'PR-001', 'Senin'),
-    ('PH-005', 'nadia.putri', 'MK-004', 'PR-001', 'Kamis'),
-    ('PH-006', 'fajar.nugroho', 'MK-002', 'PR-001', 'Selasa'),
-    ('PH-007', 'fajar.nugroho', 'MK-005', 'PR-001', 'Kamis'),
-    ('PH-008', 'fajar.nugroho', 'MK-006', 'PR-001', 'Sabtu'),
-    ('PH-009', 'siti.rahma', 'MK-003', 'PR-001', 'Senin'),
-    ('PH-010', 'siti.rahma', 'MK-004', 'PR-001', 'Selasa'),
-    ('PH-011', 'dimas.saputra', 'MK-005', 'PR-001', 'Selasa'),
-    ('PH-012', 'dimas.saputra', 'MK-007', 'PR-001', 'Jumat'),
-    ('PH-013', 'aulia.azzahra', 'MK-006', 'PR-001', 'Rabu'),
-    ('PH-014', 'aulia.azzahra', 'MK-008', 'PR-001', 'Jumat'),
-    ('PH-015', 'bagas.wijaya', 'MK-007', 'PR-001', 'Rabu'),
-    ('PH-016', 'bagas.wijaya', 'MK-001', 'PR-001', 'Sabtu'),
-    ('PH-017', 'intan.permata', 'MK-008', 'PR-001', 'Senin'),
-    ('PH-018', 'intan.permata', 'MK-002', 'PR-001', 'Kamis'),
-    ('PH-019', 'intan.permata', 'MK-003', 'PR-001', 'Sabtu'),
-    ('PH-020', 'rehan.hidayat', 'MK-001', 'PR-001', 'Selasa'),
-    ('PH-021', 'rehan.hidayat', 'MK-004', 'PR-001', 'Rabu'),
-    ('PH-022', 'salma.hanifah', 'MK-003', 'PR-001', 'Kamis'),
-    ('PH-023', 'salma.hanifah', 'MK-005', 'PR-001', 'Jumat'),
-    ('PH-024', 'ilham.maulana', 'MK-004', 'PR-001', 'Senin'),
-    ('PH-025', 'ilham.maulana', 'MK-006', 'PR-001', 'Jumat'),
-    ('PH-026', 'dewi.lestari', 'MK-007', 'PR-001', 'Selasa'),
-    ('PH-027', 'dewi.lestari', 'MK-008', 'PR-001', 'Sabtu'),
-    ('PH-028', 'farhan.akbar', 'MK-005', 'PR-001', 'Rabu'),
-    ('PH-029', 'farhan.akbar', 'MK-001', 'PR-001', 'Kamis'),
-    ('PH-030', 'tiara.kusuma', 'MK-006', 'PR-001', 'Kamis'),
-    ('PH-031', 'tiara.kusuma', 'MK-002', 'PR-001', 'Sabtu'),
-    ('PH-032', 'yusuf.hakim', 'MK-005', 'PR-001', 'Senin'),
-    ('PH-033', 'yusuf.hakim', 'MK-008', 'PR-001', 'Selasa'),
-    ('PH-034', 'yusuf.hakim', 'MK-001', 'PR-001', 'Jumat'),
-    -- Instruktur
-    ('PH-035', 'ins.budi', 'MK-002', 'PR-001', 'Senin'),
-    ('PH-036', 'ins.budi', 'MK-003', 'PR-001', 'Rabu'),
-    ('PH-037', 'ins.budi', 'MK-004', 'PR-001', 'Jumat'),
-    ('PH-038', 'ins.rina', 'MK-003', 'PR-001', 'Selasa'),
-    ('PH-039', 'ins.rina', 'MK-007', 'PR-001', 'Kamis'),
-    ('PH-040', 'ins.agus', 'MK-006', 'PR-001', 'Senin'),
-    ('PH-041', 'ins.agus', 'MK-008', 'PR-001', 'Kamis'),
-    ('PH-042', 'ins.agus', 'MK-004', 'PR-001', 'Sabtu'),
-    ('PH-043', 'ins.maya', 'MK-006', 'PR-001', 'Selasa'),
-    ('PH-044', 'ins.maya', 'MK-008', 'PR-001', 'Rabu'),
-    ('PH-045', 'ins.maya', 'MK-002', 'PR-001', 'Jumat'),
-    ('PH-046', 'ins.hendra', 'MK-001', 'PR-001', 'Rabu'),
-    ('PH-047', 'ins.hendra', 'MK-005', 'PR-001', 'Sabtu');
-
-  -- 7. Token Perangkat FCM Dummy (untuk uji v_target_broadcast_hari_ini)
-  INSERT IGNORE INTO perangkat (uname, fcm_token) VALUES
-    ('rizky.pratama', 'fcm_mky_rizky_pratama_01_token_valid_2026'),
-    ('nadia.putri', 'fcm_mky_nadia_putri_02_token_valid_2026'),
-    ('fajar.nugroho', 'fcm_mky_fajar_nugroho_03_token_valid_2026'),
-    ('siti.rahma', 'fcm_mky_siti_rahma_04_token_valid_2026'),
-    ('dimas.saputra', 'fcm_mky_dimas_saputra_05_token_valid_2026'),
-    ('aulia.azzahra', 'fcm_mky_aulia_azzahra_06_token_valid_2026'),
-    ('bagas.wijaya', 'fcm_mky_bagas_wijaya_07_token_valid_2026'),
-    ('intan.permata', 'fcm_mky_intan_permata_08_token_valid_2026'),
-    ('rehan.hidayat', 'fcm_mky_rehan_hidayat_09_token_valid_2026'),
-    ('salma.hanifah', 'fcm_mky_salma_hanifah_10_token_valid_2026'),
-    ('ilham.maulana', 'fcm_mky_ilham_maulana_11_token_valid_2026'),
-    ('dewi.lestari', 'fcm_mky_dewi_lestari_12_token_valid_2026'),
-    ('farhan.akbar', 'fcm_mky_farhan_akbar_13_token_valid_2026'),
-    ('tiara.kusuma', 'fcm_mky_tiara_kusuma_14_token_valid_2026'),
-    ('yusuf.hakim', 'fcm_mky_yusuf_hakim_15_token_valid_2026'),
-    ('ins.budi', 'fcm_mky_ins_budi_16_token_valid_2026'),
-    ('ins.rina', 'fcm_mky_ins_rina_17_token_valid_2026'),
-    ('ins.agus', 'fcm_mky_ins_agus_18_token_valid_2026'),
-    ('ins.maya', 'fcm_mky_ins_maya_19_token_valid_2026'),
-    ('ins.hendra', 'fcm_mky_ins_hendra_20_token_valid_2026');
-
-  -- 8. Sampel Pengambilan Hari Ini (maksimal 2 orang berjadwal hari ini, jika bukan Minggu dan tabel masih kosong)
-  SELECT COUNT(*) INTO v_jumlah_pengambilan FROM pengambilan_harian;
-
-  IF v_jumlah_pengambilan = 0 AND v_hari_wib <> 'Minggu' THEN
-    INSERT INTO pengambilan_harian (pengambilan_id, uname, periode_id, tanggal)
-    SELECT
-      CONCAT('PG-', LPAD(ROW_NUMBER() OVER (ORDER BY u.uname ASC), 3, '0')),
-      u.uname,
-      'PR-001',
-      v_tgl_wib
-    FROM (
-      SELECT DISTINCT ph.uname
-      FROM penugasan_hari ph
-      WHERE ph.periode_id = 'PR-001'
-        AND ph.hari = (v_hari_wib COLLATE utf8mb4_unicode_ci)
-      ORDER BY ph.uname ASC
-      LIMIT 2
-    ) u;
-  END IF;
-
-  -- 9. Log Broadcast Acak Selama 2 Bulan Terakhir (Senin-Sabtu, 11:00-15:59 WIB)
-  SELECT COUNT(*) INTO v_jumlah_log FROM log_broadcast;
-  SELECT COUNT(*) INTO v_total_penerima FROM v_penerima;
-
-  IF v_jumlah_log = 0 AND v_total_penerima > 0 THEN
-    INSERT INTO log_broadcast (uname, waktu_kirim, keterangan)
-    WITH RECURSIVE
-      deret AS (
-        SELECT 1 AS n
-        UNION ALL
-        SELECT n + 1 FROM deret WHERE n < 120
-      ),
-      daftar_penerima AS (
-        SELECT
-          uname,
-          ROW_NUMBER() OVER (ORDER BY uname ASC) AS urut
-        FROM v_penerima
-      ),
-      kandidat AS (
-        SELECT
-          dp.uname,
-          DATE_ADD(
-            DATE_SUB(v_tgl_wib, INTERVAL (1 + FLOOR(RAND() * 59)) DAY),
-            INTERVAL (11 * 3600 + FLOOR(RAND() * (5 * 3600))) SECOND
-          ) AS waktu_kirim,
-          CASE FLOOR(RAND() * 3)
-            WHEN 0 THEN 'Makan siang sudah tersedia'
-            WHEN 1 THEN 'Pengingat berkala makan siang'
-            ELSE 'Pengingat makan siang sebelum QR kedaluwarsa'
-          END AS keterangan
-        FROM deret d
-        JOIN daftar_penerima dp
-          ON dp.urut = ((d.n - 1) % v_total_penerima) + 1
-      )
-    SELECT
-      k.uname,
-      k.waktu_kirim,
-      k.keterangan
-    FROM kandidat k
-    WHERE DAYOFWEEK(k.waktu_kirim) <> 1;
-  END IF;
-
-  COMMIT;
-END$$
-
 DELIMITER ;
 
-CALL sp_seed_data_dummy();
-DROP PROCEDURE IF EXISTS sp_seed_data_dummy;
+-- Catatan: data awal dan data dummy kini dikelola secara modular di database/seeds/
+-- Jalankan `npm run seed` (atau `npm run seed:<nama_tabel>`) setelah mengimpor skema ini.

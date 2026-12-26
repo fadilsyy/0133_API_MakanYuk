@@ -18,7 +18,11 @@ const pool = mysql.createPool({
 
 // Paksa strict SQL mode di setiap koneksi pool agar data invalid tidak terpotong diam-diam
 pool.on('connection', (koneksi) => {
-  koneksi.query(`SET SESSION sql_mode = '${SQL_MODE_KETAT}'`);
+  koneksi.query(`SET SESSION sql_mode = '${SQL_MODE_KETAT}'`, (err) => {
+    if (err) {
+      console.error('[db] Gagal menyetel sql_mode:', err);
+    }
+  });
 });
 
 module.exports = pool;

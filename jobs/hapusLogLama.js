@@ -1,20 +1,15 @@
-const pool = require('../config/db');
-const { batasTigaBulanLaluWIB } = require('../utils/waktu');
+const { hapusLogLamaOtomatis } = require('../services/logService');
 
 const INTERVAL_24_JAM_MS = 24 * 60 * 60 * 1000;
 let timerHapusLog = null;
 
 const hapusLogLama = async () => {
   try {
-    const batasWaktu = batasTigaBulanLaluWIB();
-    const [hasil] = await pool.query(
-      'DELETE FROM log_broadcast WHERE waktu_kirim < ?',
-      [batasWaktu]
-    );
+    const { batasWaktu, jumlahTerhapus } = await hapusLogLamaOtomatis();
 
-    if (hasil.affectedRows > 0) {
+    if (jumlahTerhapus > 0) {
       console.log(
-        `[hapusLogLama] Menghapus ${hasil.affectedRows} log sebelum ${batasWaktu} WIB.`
+        `[hapusLogLama] Menghapus ${jumlahTerhapus} log sebelum ${batasWaktu} WIB.`
       );
     }
   } catch (err) {
@@ -32,7 +27,15 @@ const mulaiHapusLogLama = () => {
   }
 };
 
+const hentikanHapusLogLama = () => {
+  if (timerHapusLog) {
+    clearInterval(timerHapusLog);
+    timerHapusLog = null;
+  }
+};
+
 module.exports = {
   mulaiHapusLogLama,
+  hentikanHapusLogLama,
   hapusLogLama
 };
