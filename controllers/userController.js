@@ -431,10 +431,7 @@ const buatHandlerAnggota = (jenis) => {
 
       const unameAsli = barisAda[0].uname;
 
-      await koneksi.query(
-        'DELETE FROM pengambilan_harian WHERE penugasan_id IN (SELECT penugasan_id FROM penugasan_hari WHERE uname = ?)',
-        [unameAsli]
-      );
+      await koneksi.query('DELETE FROM pengambilan_harian WHERE uname = ?', [unameAsli]);
       await koneksi.query('DELETE FROM penugasan_hari WHERE uname = ?', [unameAsli]);
       await koneksi.query('DELETE FROM perangkat WHERE uname = ?', [unameAsli]);
       await koneksi.query('DELETE FROM log_broadcast WHERE uname = ?', [unameAsli]);
@@ -521,24 +518,34 @@ const informasiSaya = async (req, res) => {
 
   const profil = barisProfil[0];
 
-  const [barisHari] = await pool.query(
-    `SELECT DISTINCT hari
-     FROM penugasan_hari
-     WHERE uname = ?
-     ORDER BY FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC`,
-    [profil.uname]
+  const [barisPeriode] = await pool.query(
+    `SELECT periode_id
+     FROM periode_akademik
+     ORDER BY tahun_ajaran DESC, FIELD(semester, 'Genap', 'Ganjil') ASC
+     LIMIT 1`
   );
 
-  const daftarHari = barisHari.map((item) => item.hari);
+  let daftarHari = [];
+  if (barisPeriode.length > 0) {
+    const [barisHari] = await pool.query(
+      `SELECT DISTINCT hari
+       FROM penugasan_hari
+       WHERE uname = ? AND periode_id = ?
+       ORDER BY FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu') ASC`,
+      [profil.uname, barisPeriode[0].periode_id]
+    );
+
+    daftarHari = barisHari.map((item) => item.hari);
+  }
+
   const hariIni = namaHariWIB();
   const tanggalHariIni = tanggalHariIniWIB();
   const berjadwalHariIni = daftarHari.includes(hariIni);
 
   const [barisAmbil] = await pool.query(
-    `SELECT pg.tanggal
-     FROM pengambilan_harian pg
-     INNER JOIN penugasan_hari ph ON ph.penugasan_id = pg.penugasan_id
-     WHERE ph.uname = ? AND pg.tanggal = ?
+    `SELECT pengambilan_id
+     FROM pengambilan_harian
+     WHERE uname = ? AND tanggal = ?
      LIMIT 1`,
     [profil.uname, tanggalHariIni]
   );

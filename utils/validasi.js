@@ -86,6 +86,32 @@ const validasiHari = (nilai) => {
   return null;
 };
 
+const validasiMatakuliahId = (nilai) => {
+  const pesanWajib = wajibIsi(nilai, 'ID mata kuliah');
+  if (pesanWajib) {
+    return pesanWajib;
+  }
+
+  if (!/^MK-\d{3}$/.test(bersihkanTeks(nilai))) {
+    return 'Format ID mata kuliah harus MK-001';
+  }
+
+  return null;
+};
+
+const validasiPeriodeId = (nilai) => {
+  const teks = bersihkanTeks(nilai);
+  if (!teks) {
+    return null;
+  }
+
+  if (!/^PR-\d{3}$/.test(teks)) {
+    return 'Format ID periode harus PR-001';
+  }
+
+  return null;
+};
+
 const kumpulkanKesalahan = (peta) => {
   const kesalahan = {};
 
@@ -114,5 +140,7 @@ module.exports = {
   validasiAlamat,
   validasiIdTele,
   validasiHari,
+  validasiMatakuliahId,
+  validasiPeriodeId,
   kumpulkanKesalahan
 };
