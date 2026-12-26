@@ -1,10 +1,11 @@
 const pool = require('../config/db');
 
-const cariProfilLogin = async (uname, koneksi = pool) => {
+const cariProfil = async (uname, sertakanPass, koneksi = pool) => {
+  const kolomPass = sertakanPass ? 'a.pass,' : '';
   const [baris] = await koneksi.query(
     `SELECT
       a.uname,
-      a.pass,
+      ${kolomPass}
       adm.nama_admin,
       adm.peran AS peran_admin,
       ast.nama AS nama_asisten,
@@ -21,25 +22,9 @@ const cariProfilLogin = async (uname, koneksi = pool) => {
   return baris.length > 0 ? baris[0] : null;
 };
 
-const cariProfilTanpaPass = async (uname, koneksi = pool) => {
-  const [baris] = await koneksi.query(
-    `SELECT
-      a.uname,
-      adm.nama_admin,
-      adm.peran AS peran_admin,
-      ast.nama AS nama_asisten,
-      ast.peran AS peran_asisten,
-      ast.status AS status_asisten
-    FROM akun a
-    LEFT JOIN admin adm ON adm.uname = a.uname
-    LEFT JOIN asisten ast ON ast.uname = a.uname
-    WHERE a.uname = ?
-    LIMIT 1`,
-    [uname]
-  );
+const cariProfilLogin = (uname, koneksi = pool) => cariProfil(uname, true, koneksi);
 
-  return baris.length > 0 ? baris[0] : null;
-};
+const cariProfilTanpaPass = (uname, koneksi = pool) => cariProfil(uname, false, koneksi);
 
 const cariAkunUntukGantiPassword = async (uname, koneksi = pool) => {
   const [baris] = await koneksi.query(
@@ -57,6 +42,19 @@ const cekUnameAda = async (uname, koneksi = pool) => {
   );
 
   return baris.length > 0;
+};
+
+const daftarUnameAda = async (daftarUname, koneksi = pool) => {
+  if (daftarUname.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    'SELECT uname FROM akun WHERE uname IN (?)',
+    [daftarUname]
+  );
+
+  return baris.map((item) => item.uname);
 };
 
 const tambahAkun = async (uname, hashPassword, koneksi = pool) => {
@@ -90,6 +88,7 @@ module.exports = {
   cariProfilTanpaPass,
   cariAkunUntukGantiPassword,
   cekUnameAda,
+  daftarUnameAda,
   tambahAkun,
   ubahPassword,
   hapusAkun,

@@ -29,15 +29,12 @@ const seedPerangkat = async () => {
     throw new Error('Dependensi belum terpenuhi: jalankan seed asisten terlebih dahulu.');
   }
 
-  let ditambahkan = 0;
-  for (const [uname, fcmToken] of DATA_PERANGKAT) {
-    const [hasil] = await pool.query(
-      'INSERT IGNORE INTO perangkat (uname, fcm_token) VALUES (?, ?)',
-      [uname, fcmToken]
-    );
-    ditambahkan += hasil.affectedRows;
-  }
+  const [hasil] = await pool.query(
+    'INSERT IGNORE INTO perangkat (uname, fcm_token) VALUES ?',
+    [DATA_PERANGKAT]
+  );
 
+  const ditambahkan = hasil.affectedRows;
   return `${ditambahkan} perangkat ditambahkan (${DATA_PERANGKAT.length - ditambahkan} dilewati).`;
 };
 

@@ -25,4 +25,22 @@ pool.on('connection', (koneksi) => {
   });
 });
 
+// Jalankan callback dalam satu transaksi; rollback otomatis satu kali jika error
+const denganTransaksi = async (fn) => {
+  const koneksi = await pool.getConnection();
+  try {
+    await koneksi.beginTransaction();
+    const hasil = await fn(koneksi);
+    await koneksi.commit();
+    return hasil;
+  } catch (err) {
+    await koneksi.rollback();
+    throw err;
+  } finally {
+    koneksi.release();
+  }
+};
+
+pool.denganTransaksi = denganTransaksi;
+
 module.exports = pool;

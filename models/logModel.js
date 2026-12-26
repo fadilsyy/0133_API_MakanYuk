@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { buatPolaLike } = require('../utils/validasi');
 
 const EKSPRESI_HARI_SQL = `CASE DAYOFWEEK(l.waktu_kirim)
   WHEN 1 THEN 'Minggu'
@@ -29,7 +30,7 @@ const daftarLog = async ({ batasWaktu, q }, koneksi = pool) => {
   }
 
   if (q) {
-    const pola = `%${q}%`;
+    const pola = buatPolaLike(q);
     kondisi.push(`(l.uname LIKE ? OR a.nama LIKE ? OR ${EKSPRESI_HARI_SQL} LIKE ?)`);
     parameter.push(pola, pola, pola);
   }
@@ -107,6 +108,19 @@ const hapusByUname = async (uname, koneksi = pool) => {
   return hasil.affectedRows;
 };
 
+const adaTransaksiBaruByUname = async (
+  uname,
+  batasDuaBelasBulan,
+  koneksi = pool
+) => {
+  const [baris] = await koneksi.query(
+    'SELECT id_log FROM log_broadcast WHERE uname = ? AND waktu_kirim > ? LIMIT 1',
+    [uname, batasDuaBelasBulan]
+  );
+
+  return baris.length > 0;
+};
+
 const hapusLogSebelum = async (batasWaktu, koneksi = pool) => {
   const [hasil] = await koneksi.query(
     'DELETE FROM log_broadcast WHERE waktu_kirim < ?',
@@ -124,5 +138,6 @@ module.exports = {
   ubahKeterangan,
   hapusById,
   hapusByUname,
+  adaTransaksiBaruByUname,
   hapusLogSebelum
 };

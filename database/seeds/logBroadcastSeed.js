@@ -38,7 +38,7 @@ const seedLogBroadcast = async () => {
   }
 
   const referensi = new Date();
-  let ditambahkan = 0;
+  const barisLog = [];
 
   for (let i = 0; i < 120; i += 1) {
     const waktuAcak = buatWaktuAcakWIB(referensi);
@@ -46,18 +46,23 @@ const seedLogBroadcast = async () => {
       continue;
     }
 
-    const uname = penerima[i % penerima.length].uname;
-    const waktuKirim = formatWaktuWIB(waktuAcak);
-    const keterangan = CONTOH_KETERANGAN[Math.floor(Math.random() * CONTOH_KETERANGAN.length)];
-
-    await pool.query(
-      'INSERT INTO log_broadcast (uname, waktu_kirim, keterangan) VALUES (?, ?, ?)',
-      [uname, waktuKirim, keterangan]
-    );
-    ditambahkan += 1;
+    barisLog.push([
+      penerima[i % penerima.length].uname,
+      formatWaktuWIB(waktuAcak),
+      CONTOH_KETERANGAN[Math.floor(Math.random() * CONTOH_KETERANGAN.length)]
+    ]);
   }
 
-  return `${ditambahkan} log broadcast acak ditambahkan.`;
+  if (barisLog.length === 0) {
+    return '0 log broadcast acak ditambahkan.';
+  }
+
+  await pool.query(
+    'INSERT INTO log_broadcast (uname, waktu_kirim, keterangan) VALUES ?',
+    [barisLog]
+  );
+
+  return `${barisLog.length} log broadcast acak ditambahkan.`;
 };
 
 module.exports = seedLogBroadcast;

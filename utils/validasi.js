@@ -1,5 +1,6 @@
 // Utilitas validasi field bersama, sinkron dengan CHECK constraint schema.sql
 
+const AppError = require('./appError');
 const { parseWaktuWIB } = require('./waktu');
 
 const DAFTAR_HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -295,6 +296,17 @@ const kumpulkanKesalahan = (peta) => {
   };
 };
 
+const validasiAtauLempar = (peta) => {
+  const hasil = kumpulkanKesalahan(peta);
+  if (!hasil.valid) {
+    throw new AppError(400, 'Data tidak valid', hasil.kesalahan);
+  }
+};
+
+const buatPolaLike = (teks) => {
+  return `%${String(teks).replace(/[\\%_]/g, '\\$&')}%`;
+};
+
 module.exports = {
   DAFTAR_HARI,
   DAFTAR_STATUS,
@@ -319,5 +331,7 @@ module.exports = {
   validasiTahunAjaran,
   validasiWaktuKirim,
   validasiKeterangan,
-  kumpulkanKesalahan
+  kumpulkanKesalahan,
+  validasiAtauLempar,
+  buatPolaLike
 };

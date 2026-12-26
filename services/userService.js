@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 
-const pool = require('../config/db');
+const { denganTransaksi } = require('../config/db');
 const akunModel = require('../models/akunModel');
 const adminModel = require('../models/adminModel');
 const asistenModel = require('../models/asistenModel');
@@ -10,7 +10,11 @@ const pengambilanModel = require('../models/pengambilanModel');
 const logModel = require('../models/logModel');
 const AppError = require('../utils/appError');
 const { KONFIGURASI_ANGGOTA, petakanPeranPublik } = require('../utils/peran');
-const { namaHariWIB, tanggalHariIniWIB } = require('../utils/waktu');
+const {
+  namaHariWIB,
+  tanggalHariIniWIB,
+  batasDuaBelasBulanLaluWIB
+} = require('../utils/waktu');
 const {
   ambilTeks,
   ambilPassword,
@@ -22,7 +26,7 @@ const {
   validasiAlamat,
   validasiIdTele,
   validasiStatus,
-  kumpulkanKesalahan
+  validasiAtauLempar
 } = require('../utils/validasi');
 
 const daftarAdmin = async (qInput) => {
@@ -37,17 +41,13 @@ const tambahAdmin = async (tubuh = {}) => {
   const noTlpn = ambilTeks(tubuh.no_tlpn);
   const alamat = ambilTeks(tubuh.alamat);
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     uname: validasiUname(uname),
     password: validasiPassword(password),
     nama_admin: validasiNama(namaAdmin, 'Nama admin'),
     no_tlpn: validasiNoTlpn(noTlpn),
     alamat: validasiAlamat(alamat)
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   const [akunAda, teleponAda] = await Promise.all([
     akunModel.cekUnameAda(uname),
@@ -67,19 +67,16 @@ const tambahAdmin = async (tubuh = {}) => {
   }
 
   const hashPassword = await bcrypt.hash(password, 10);
-  const koneksi = await pool.getConnection();
 
   try {
-    await koneksi.beginTransaction();
-    await akunModel.tambahAkun(uname, hashPassword, koneksi);
-    await adminModel.tambahAdmin(
-      { uname, namaAdmin, noTlpn, alamat, peran: 'Admin' },
-      koneksi
-    );
-    await koneksi.commit();
+    await denganTransaksi(async (koneksi) => {
+      await akunModel.tambahAkun(uname, hashPassword, koneksi);
+      await adminModel.tambahAdmin(
+        { uname, namaAdmin, noTlpn, alamat, peran: 'Admin' },
+        koneksi
+      );
+    });
   } catch (err) {
-    await koneksi.rollback();
-
     if (err.code === 'ER_DUP_ENTRY') {
       const konflik = err.message.includes('uq_admin_no_tlpn')
         ? { no_tlpn: 'Nomor telepon sudah digunakan' }
@@ -88,8 +85,6 @@ const tambahAdmin = async (tubuh = {}) => {
     }
 
     throw err;
-  } finally {
-    koneksi.release();
   }
 
   return {
@@ -114,21 +109,19 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
   const noTlpn = ambilTeks(tubuh.no_tlpn);
   const alamat = ambilTeks(tubuh.alamat);
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     nama_admin: validasiNama(namaAdmin, 'Nama admin'),
     no_tlpn: validasiNoTlpn(noTlpn),
     alamat: validasiAlamat(alamat)
   });
 
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
-
-  const teleponBentrok = await adminModel.cekNoTlpnAda(noTlpn, unameAsli);
-  if (teleponBentrok) {
-    throw new AppError(409, 'Data sudah digunakan', {
-      no_tlpn: 'Nomor telepon sudah digunakan'
-    });
+  if (noTlpn !== adminAda.no_tlpn) {
+    const teleponBentrok = await adminModel.cekNoTlpnAda(noTlpn, unameAsli);
+    if (teleponBentrok) {
+      throw new AppError(409, 'Data sudah digunakan', {
+        no_tlpn: 'Nomor telepon sudah digunakan'
+      });
+    }
   }
 
   try {
@@ -154,30 +147,32 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
 
 const hapusAdmin = async (unameInput) => {
   const unameParam = ambilTeks(unameInput);
-  const koneksi = await pool.getConnection();
 
-  try {
-    await koneksi.beginTransaction();
-
+  await denganTransaksi(async (koneksi) => {
     const adminAda = await adminModel.cariAdminByUname(unameParam, koneksi);
     if (!adminAda) {
-      await koneksi.rollback();
       throw new AppError(404, 'Admin tidak ditemukan');
     }
 
     const unameAsli = adminAda.uname;
+    const adaLogBaru = await logModel.adaTransaksiBaruByUname(
+      unameAsli,
+      batasDuaBelasBulanLaluWIB(),
+      koneksi
+    );
+
+    if (adaLogBaru) {
+      throw new AppError(
+        422,
+        'Akun masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+      );
+    }
+
     await akunModel.hapusPerangkatByUname(unameAsli, koneksi);
     await logModel.hapusByUname(unameAsli, koneksi);
     await adminModel.hapusAdmin(unameAsli, koneksi);
     await akunModel.hapusAkun(unameAsli, koneksi);
-
-    await koneksi.commit();
-  } catch (err) {
-    await koneksi.rollback();
-    throw err;
-  } finally {
-    koneksi.release();
-  }
+  });
 };
 
 const ambilKonfigurasi = (jenis) => {
@@ -197,16 +192,12 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
   const nama = ambilTeks(tubuh.nama);
   const idTele = ambilTeks(tubuh.id_tele);
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     uname: validasiUname(uname),
     password: validasiPassword(password),
     nama: validasiNama(nama),
     id_tele: validasiIdTele(idTele)
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   const [akunAda, teleAda] = await Promise.all([
     akunModel.cekUnameAda(uname),
@@ -226,19 +217,16 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
   }
 
   const hashPassword = await bcrypt.hash(password, 10);
-  const koneksi = await pool.getConnection();
 
   try {
-    await koneksi.beginTransaction();
-    await akunModel.tambahAkun(uname, hashPassword, koneksi);
-    await asistenModel.tambahAnggota(
-      { uname, nama, idTele, peranDb, status: 'Aktif' },
-      koneksi
-    );
-    await koneksi.commit();
+    await denganTransaksi(async (koneksi) => {
+      await akunModel.tambahAkun(uname, hashPassword, koneksi);
+      await asistenModel.tambahAnggota(
+        { uname, nama, idTele, peranDb, status: 'Aktif' },
+        koneksi
+      );
+    });
   } catch (err) {
-    await koneksi.rollback();
-
     if (err.code === 'ER_DUP_ENTRY') {
       const konflik = err.message.includes('id_tele')
         ? { id_tele: 'ID Telegram sudah digunakan' }
@@ -247,8 +235,6 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
     }
 
     throw err;
-  } finally {
-    koneksi.release();
   }
 
   return {
@@ -276,7 +262,7 @@ const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
       ? ambilTeks(tubuh.status)
       : '';
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     nama: validasiNama(nama),
     id_tele: validasiIdTele(idTele),
     status:
@@ -285,17 +271,14 @@ const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
         : validasiStatus(statusInput)
   });
 
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
-
   const statusFinal = statusInput || anggotaAda.status;
-  const teleBentrok = await asistenModel.cekIdTeleAda(idTele, unameAsli);
-
-  if (teleBentrok) {
-    throw new AppError(409, 'Data sudah digunakan', {
-      id_tele: 'ID Telegram sudah digunakan'
-    });
+  if (idTele !== anggotaAda.id_tele) {
+    const teleBentrok = await asistenModel.cekIdTeleAda(idTele, unameAsli);
+    if (teleBentrok) {
+      throw new AppError(409, 'Data sudah digunakan', {
+        id_tele: 'ID Telegram sudah digunakan'
+      });
+    }
   }
 
   try {
@@ -325,29 +308,40 @@ const ubahAnggota = async (jenis, unameInput, tubuh = {}) => {
 const hapusAnggota = async (jenis, unameInput) => {
   const { peranDb, label } = ambilKonfigurasi(jenis);
   const unameParam = ambilTeks(unameInput);
-  const koneksi = await pool.getConnection();
 
-  try {
-    await koneksi.beginTransaction();
-
+  await denganTransaksi(async (koneksi) => {
     const anggotaAda = await asistenModel.cariByUnameDanPeran(
       unameParam,
       peranDb,
       koneksi
     );
     if (!anggotaAda) {
-      await koneksi.rollback();
       throw new AppError(404, `${label} tidak ditemukan`);
     }
 
     const unameAsli = anggotaAda.uname;
-    const jumlahPeriode = await jadwalModel.hitungJumlahPeriode(unameAsli, koneksi);
+    const batas12 = batasDuaBelasBulanLaluWIB();
+    const batasTanggal12 = batas12.slice(0, 10);
+
+    const [jumlahPeriode, adaPenugasanBaru, adaPengambilanBaru, adaLogBaru] =
+      await Promise.all([
+        jadwalModel.hitungJumlahPeriode(unameAsli, koneksi),
+        jadwalModel.adaTransaksiBaruByUname(unameAsli, batas12, koneksi),
+        pengambilanModel.adaTransaksiBaruByUname(unameAsli, batasTanggal12, koneksi),
+        logModel.adaTransaksiBaruByUname(unameAsli, batas12, koneksi)
+      ]);
 
     if (jumlahPeriode >= 2) {
-      await koneksi.rollback();
       throw new AppError(
         422,
         'Data penerima sudah memiliki riwayat 2 semester atau lebih dan tidak dapat dihapus'
+      );
+    }
+
+    if (adaPenugasanBaru || adaPengambilanBaru || adaLogBaru) {
+      throw new AppError(
+        422,
+        'Akun masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
       );
     }
 
@@ -357,14 +351,7 @@ const hapusAnggota = async (jenis, unameInput) => {
     await logModel.hapusByUname(unameAsli, koneksi);
     await asistenModel.hapusAnggota(unameAsli, peranDb, koneksi);
     await akunModel.hapusAkun(unameAsli, koneksi);
-
-    await koneksi.commit();
-  } catch (err) {
-    await koneksi.rollback();
-    throw err;
-  } finally {
-    koneksi.release();
-  }
+  });
 };
 
 const resetPasswordAnggota = async (jenis, unameInput, tubuh = {}) => {
@@ -377,35 +364,31 @@ const resetPasswordAnggota = async (jenis, unameInput, tubuh = {}) => {
   }
 
   const passwordBaru = ambilPassword(tubuh.password_baru);
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     password_baru: validasiPassword(passwordBaru, 'Password baru')
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   const hashPassword = await bcrypt.hash(passwordBaru, 10);
   await akunModel.ubahPassword(anggotaAda.uname, hashPassword);
 };
 
 const informasiSaya = async (uname) => {
-  const profil = await asistenModel.cariAnggotaByUname(uname);
+  const hariIni = namaHariWIB();
+  const tanggalHariIni = tanggalHariIniWIB();
+
+  const [profil, periodeAktif, sudahMengambil] = await Promise.all([
+    asistenModel.cariAnggotaByUname(uname),
+    periodeModel.ambilPeriodeAktif(),
+    pengambilanModel.sudahMengambilPadaTanggal(uname, tanggalHariIni)
+  ]);
+
   if (!profil || profil.status !== 'Aktif') {
     throw new AppError(404, 'Akun tidak ditemukan');
   }
 
-  const periodeAktif = await periodeModel.ambilPeriodeAktif();
   const daftarHari = periodeAktif
     ? await jadwalModel.daftarHariMengajar(profil.uname, periodeAktif.periode_id)
     : [];
-
-  const hariIni = namaHariWIB();
-  const tanggalHariIni = tanggalHariIniWIB();
-  const sudahMengambil = await pengambilanModel.sudahMengambilPadaTanggal(
-    profil.uname,
-    tanggalHariIni
-  );
 
   return {
     uname: profil.uname,
@@ -423,14 +406,10 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
   const passwordLama = ambilPassword(tubuh.password_lama);
   const passwordBaru = ambilPassword(tubuh.password_baru);
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     password_lama: wajibIsi(passwordLama, 'Password lama'),
     password_baru: validasiPassword(passwordBaru, 'Password baru')
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   const akun = await akunModel.cariAkunUntukGantiPassword(uname);
   if (!akun) {

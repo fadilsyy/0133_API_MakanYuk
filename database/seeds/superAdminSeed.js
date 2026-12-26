@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 
-const pool = require('../../config/db');
+const { denganTransaksi } = require('../../config/db');
 const { ambilConfigSuperAdmin } = require('../../config/env');
 const akunModel = require('../../models/akunModel');
 const adminModel = require('../../models/adminModel');
@@ -13,21 +13,21 @@ const seedSuperAdmin = async () => {
     return 'Super Admin sudah ada, dilewati.';
   }
 
-  const akunAda = await akunModel.cekUnameAda(dataSuperAdmin.uname);
+  const [akunAda, noTlpnAda] = await Promise.all([
+    akunModel.cekUnameAda(dataSuperAdmin.uname),
+    adminModel.cekNoTlpnAda(dataSuperAdmin.no_tlpn)
+  ]);
+
   if (akunAda) {
     throw new Error(`Uname '${dataSuperAdmin.uname}' sudah dipakai di tabel akun.`);
   }
-
-  const noTlpnAda = await adminModel.cekNoTlpnAda(dataSuperAdmin.no_tlpn);
   if (noTlpnAda) {
     throw new Error(`Nomor telepon '${dataSuperAdmin.no_tlpn}' sudah dipakai di tabel admin.`);
   }
 
   const hashPassword = await bcrypt.hash(dataSuperAdmin.password, 10);
-  const koneksi = await pool.getConnection();
 
-  try {
-    await koneksi.beginTransaction();
+  await denganTransaksi(async (koneksi) => {
     await akunModel.tambahAkun(dataSuperAdmin.uname, hashPassword, koneksi);
     await adminModel.tambahAdmin(
       {
@@ -39,14 +39,9 @@ const seedSuperAdmin = async () => {
       },
       koneksi
     );
-    await koneksi.commit();
-    return `Super Admin '${dataSuperAdmin.uname}' berhasil dibuat.`;
-  } catch (err) {
-    await koneksi.rollback();
-    throw err;
-  } finally {
-    koneksi.release();
-  }
+  });
+
+  return `Super Admin '${dataSuperAdmin.uname}' berhasil dibuat.`;
 };
 
 module.exports = seedSuperAdmin;

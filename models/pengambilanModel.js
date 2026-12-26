@@ -12,6 +12,19 @@ const sudahMengambilPadaTanggal = async (uname, tanggal, koneksi = pool) => {
   return baris.length > 0;
 };
 
+const adaTransaksiBaruByUname = async (
+  uname,
+  batasTanggalDuaBelasBulan,
+  koneksi = pool
+) => {
+  const [baris] = await koneksi.query(
+    'SELECT pengambilan_id FROM pengambilan_harian WHERE uname = ? AND tanggal > ? LIMIT 1',
+    [uname, batasTanggalDuaBelasBulan]
+  );
+
+  return baris.length > 0;
+};
+
 const hapusByUname = async (uname, koneksi = pool) => {
   const [hasil] = await koneksi.query(
     'DELETE FROM pengambilan_harian WHERE uname = ?',
@@ -23,5 +36,6 @@ const hapusByUname = async (uname, koneksi = pool) => {
 
 module.exports = {
   sudahMengambilPadaTanggal,
+  adaTransaksiBaruByUname,
   hapusByUname
 };

@@ -1,26 +1,22 @@
 const pool = require('../config/db');
+const { buatPolaLike } = require('../utils/validasi');
 
 const daftarAdmin = async (q, koneksi = pool) => {
-  if (q) {
-    const pola = `%${q}%`;
-    const [baris] = await koneksi.query(
-      `SELECT uname, nama_admin, no_tlpn, alamat, peran
-       FROM admin
-       WHERE peran = ?
-         AND (uname LIKE ? OR nama_admin LIKE ? OR no_tlpn LIKE ?)
-       ORDER BY nama_admin ASC`,
-      ['Admin', pola, pola, pola]
-    );
+  const kondisi = ['peran = ?'];
+  const parameter = ['Admin'];
 
-    return baris;
+  if (q) {
+    const pola = buatPolaLike(q);
+    kondisi.push('(uname LIKE ? OR nama_admin LIKE ? OR no_tlpn LIKE ?)');
+    parameter.push(pola, pola, pola);
   }
 
   const [baris] = await koneksi.query(
     `SELECT uname, nama_admin, no_tlpn, alamat, peran
      FROM admin
-     WHERE peran = ?
+     WHERE ${kondisi.join(' AND ')}
      ORDER BY nama_admin ASC`,
-    ['Admin']
+    parameter
   );
 
   return baris;
@@ -45,18 +41,17 @@ const cariSuperAdmin = async (koneksi = pool) => {
 };
 
 const cekNoTlpnAda = async (noTlpn, kecualikanUname = null, koneksi = pool) => {
-  if (kecualikanUname) {
-    const [baris] = await koneksi.query(
-      'SELECT uname FROM admin WHERE no_tlpn = ? AND uname <> ? LIMIT 1',
-      [noTlpn, kecualikanUname]
-    );
+  const kondisi = ['no_tlpn = ?'];
+  const parameter = [noTlpn];
 
-    return baris.length > 0;
+  if (kecualikanUname) {
+    kondisi.push('uname <> ?');
+    parameter.push(kecualikanUname);
   }
 
   const [baris] = await koneksi.query(
-    'SELECT uname FROM admin WHERE no_tlpn = ? LIMIT 1',
-    [noTlpn]
+    `SELECT uname FROM admin WHERE ${kondisi.join(' AND ')} LIMIT 1`,
+    parameter
   );
 
   return baris.length > 0;

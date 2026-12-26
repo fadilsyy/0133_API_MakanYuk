@@ -1,26 +1,22 @@
 const pool = require('../config/db');
+const { buatPolaLike } = require('../utils/validasi');
 
 const daftarByPeran = async (peranDb, q, koneksi = pool) => {
-  if (q) {
-    const pola = `%${q}%`;
-    const [baris] = await koneksi.query(
-      `SELECT uname, nama, id_tele, status
-       FROM asisten
-       WHERE peran = ?
-         AND (uname LIKE ? OR nama LIKE ? OR id_tele LIKE ?)
-       ORDER BY nama ASC`,
-      [peranDb, pola, pola, pola]
-    );
+  const kondisi = ['peran = ?'];
+  const parameter = [peranDb];
 
-    return baris;
+  if (q) {
+    const pola = buatPolaLike(q);
+    kondisi.push('(uname LIKE ? OR nama LIKE ? OR id_tele LIKE ?)');
+    parameter.push(pola, pola, pola);
   }
 
   const [baris] = await koneksi.query(
     `SELECT uname, nama, id_tele, status
      FROM asisten
-     WHERE peran = ?
+     WHERE ${kondisi.join(' AND ')}
      ORDER BY nama ASC`,
-    [peranDb]
+    parameter
   );
 
   return baris;
@@ -51,18 +47,17 @@ const cariAnggotaByUname = async (uname, koneksi = pool) => {
 };
 
 const cekIdTeleAda = async (idTele, kecualikanUname = null, koneksi = pool) => {
-  if (kecualikanUname) {
-    const [baris] = await koneksi.query(
-      'SELECT uname FROM asisten WHERE id_tele = ? AND uname <> ? LIMIT 1',
-      [idTele, kecualikanUname]
-    );
+  const kondisi = ['id_tele = ?'];
+  const parameter = [idTele];
 
-    return baris.length > 0;
+  if (kecualikanUname) {
+    kondisi.push('uname <> ?');
+    parameter.push(kecualikanUname);
   }
 
   const [baris] = await koneksi.query(
-    'SELECT uname FROM asisten WHERE id_tele = ? LIMIT 1',
-    [idTele]
+    `SELECT uname FROM asisten WHERE ${kondisi.join(' AND ')} LIMIT 1`,
+    parameter
   );
 
   return baris.length > 0;

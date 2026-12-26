@@ -1,4 +1,5 @@
 const pool = require('../../config/db');
+const { waktuSekarangWIB } = require('../../utils/waktu');
 
 const DATA_PENUGASAN = [
   // Asisten Dosen
@@ -53,20 +54,18 @@ const DATA_PENUGASAN = [
 ];
 
 const pastikanDependensi = async () => {
-  const [[periode]] = await pool.query(
-    'SELECT COUNT(*) AS jumlah FROM periode_akademik WHERE periode_id = ?',
-    ['PR-001']
-  );
+  const [[[periode]], [[matakuliah]], [[asisten]]] = await Promise.all([
+    pool.query('SELECT COUNT(*) AS jumlah FROM periode_akademik WHERE periode_id = ?', ['PR-001']),
+    pool.query('SELECT COUNT(*) AS jumlah FROM matakuliah'),
+    pool.query('SELECT COUNT(*) AS jumlah FROM asisten')
+  ]);
+
   if (Number(periode.jumlah) === 0) {
     throw new Error('Dependensi belum terpenuhi: jalankan seed periode_akademik terlebih dahulu.');
   }
-
-  const [[matakuliah]] = await pool.query('SELECT COUNT(*) AS jumlah FROM matakuliah');
   if (Number(matakuliah.jumlah) === 0) {
     throw new Error('Dependensi belum terpenuhi: jalankan seed matakuliah terlebih dahulu.');
   }
-
-  const [[asisten]] = await pool.query('SELECT COUNT(*) AS jumlah FROM asisten');
   if (Number(asisten.jumlah) === 0) {
     throw new Error('Dependensi belum terpenuhi: jalankan seed asisten terlebih dahulu.');
   }
@@ -74,16 +73,15 @@ const pastikanDependensi = async () => {
 
 const seedPenugasanHari = async () => {
   await pastikanDependensi();
+  const createdAt = waktuSekarangWIB();
+  const baris = DATA_PENUGASAN.map((item) => [...item, createdAt]);
 
-  let ditambahkan = 0;
-  for (const [penugasanId, uname, matakuliahId, periodeId, hari] of DATA_PENUGASAN) {
-    const [hasil] = await pool.query(
-      'INSERT IGNORE INTO penugasan_hari (penugasan_id, uname, matakuliah_id, periode_id, hari) VALUES (?, ?, ?, ?, ?)',
-      [penugasanId, uname, matakuliahId, periodeId, hari]
-    );
-    ditambahkan += hasil.affectedRows;
-  }
+  const [hasil] = await pool.query(
+    'INSERT IGNORE INTO penugasan_hari (penugasan_id, uname, matakuliah_id, periode_id, hari, created_at) VALUES ?',
+    [baris]
+  );
 
+  const ditambahkan = hasil.affectedRows;
   return `${ditambahkan} penugasan hari ditambahkan (${DATA_PENUGASAN.length - ditambahkan} dilewati).`;
 };
 

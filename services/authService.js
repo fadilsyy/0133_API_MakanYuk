@@ -8,7 +8,7 @@ const {
   ambilTeks,
   ambilPassword,
   wajibIsi,
-  kumpulkanKesalahan
+  validasiAtauLempar
 } = require('../utils/validasi');
 
 const ambilProfilDariBaris = (baris) => {
@@ -39,34 +39,18 @@ const ambilProfilDariBaris = (baris) => {
   return null;
 };
 
-const buatAccessToken = ({ uname, peran }) => {
-  return jwt.sign(
-    { uname, peran, tipe: 'access' },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_ACCESS_EXPIRES }
-  );
-};
-
-const buatRefreshToken = ({ uname, peran }) => {
-  return jwt.sign(
-    { uname, peran, tipe: 'refresh' },
-    process.env.JWT_REFRESH_SECRET,
-    { expiresIn: process.env.JWT_REFRESH_EXPIRES }
-  );
+const buatToken = ({ uname, peran }, tipe, rahasia, masaBerlaku) => {
+  return jwt.sign({ uname, peran, tipe }, rahasia, { expiresIn: masaBerlaku });
 };
 
 const login = async (tubuh = {}) => {
   const uname = ambilTeks(tubuh.uname);
   const password = ambilPassword(tubuh.password);
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     uname: wajibIsi(uname, 'Uname'),
     password: wajibIsi(password, 'Password')
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   const baris = await akunModel.cariProfilLogin(uname);
   const profil = ambilProfilDariBaris(baris);
@@ -80,8 +64,8 @@ const login = async (tubuh = {}) => {
   }
 
   return {
-    access_token: buatAccessToken(profil),
-    refresh_token: buatRefreshToken(profil),
+    access_token: buatToken(profil, 'access', process.env.JWT_SECRET, process.env.JWT_ACCESS_EXPIRES),
+    refresh_token: buatToken(profil, 'refresh', process.env.JWT_REFRESH_SECRET, process.env.JWT_REFRESH_EXPIRES),
     uname: profil.uname,
     nama: profil.nama,
     peran: profil.peran
@@ -91,13 +75,9 @@ const login = async (tubuh = {}) => {
 const refresh = async (tubuh = {}) => {
   const teksToken = ambilTeks(tubuh.refresh_token);
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     refresh_token: wajibIsi(teksToken, 'Refresh token')
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   let payload;
   try {
@@ -122,7 +102,7 @@ const refresh = async (tubuh = {}) => {
   }
 
   return {
-    access_token: buatAccessToken(profil)
+    access_token: buatToken(profil, 'access', process.env.JWT_SECRET, process.env.JWT_ACCESS_EXPIRES)
   };
 };
 

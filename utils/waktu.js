@@ -75,9 +75,9 @@ const parseWaktuWIB = (teksWaktu) => {
   return new Date(utcMs - OFFSET_WIB_MS);
 };
 
-const batasTigaBulanLaluWIB = (referensi = new Date()) => {
+const batasBulanLaluWIB = (jumlahBulan, referensi = new Date()) => {
   const wib = keObjekWIB(referensi);
-  const targetBulanTotal = wib.getUTCFullYear() * 12 + wib.getUTCMonth() - 3;
+  const targetBulanTotal = wib.getUTCFullYear() * 12 + wib.getUTCMonth() - jumlahBulan;
   const tahun = Math.floor(targetBulanTotal / 12);
   const bulan = ((targetBulanTotal % 12) + 12) % 12;
 
@@ -97,9 +97,22 @@ const batasTigaBulanLaluWIB = (referensi = new Date()) => {
   return formatWaktuWIB(new Date(batasUtcMs - OFFSET_WIB_MS));
 };
 
-const sudahBerusiaTigaBulan = (teksWaktuWIB, referensi = new Date()) => {
-  const waktu = parseWaktuWIB(teksWaktuWIB);
-  const batas = parseWaktuWIB(batasTigaBulanLaluWIB(referensi));
+const batasDuaBelasBulanLaluWIB = (referensi = new Date()) => {
+  return batasBulanLaluWIB(12, referensi);
+};
+
+const batasDuaPuluhEmpatBulanLaluWIB = (referensi = new Date()) => {
+  return batasBulanLaluWIB(24, referensi);
+};
+
+const sudahBerusiaDuaBelasBulan = (teksWaktuWIB, referensi = new Date()) => {
+  const teksNormal =
+    typeof teksWaktuWIB === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(teksWaktuWIB.trim())
+      ? `${teksWaktuWIB.trim()} 00:00:00`
+      : teksWaktuWIB;
+
+  const waktu = parseWaktuWIB(teksNormal);
+  const batas = parseWaktuWIB(batasDuaBelasBulanLaluWIB(referensi));
 
   if (!waktu || !batas) {
     return false;
@@ -114,6 +127,8 @@ module.exports = {
   tanggalHariIniWIB,
   namaHariWIB,
   parseWaktuWIB,
-  batasTigaBulanLaluWIB,
-  sudahBerusiaTigaBulan
+  batasBulanLaluWIB,
+  batasDuaBelasBulanLaluWIB,
+  batasDuaPuluhEmpatBulanLaluWIB,
+  sudahBerusiaDuaBelasBulan
 };

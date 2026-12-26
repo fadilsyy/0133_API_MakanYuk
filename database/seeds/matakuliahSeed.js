@@ -12,16 +12,12 @@ const DATA_MATAKULIAH = [
 ];
 
 const seedMatakuliah = async () => {
-  let ditambahkan = 0;
+  const [hasil] = await pool.query(
+    'INSERT IGNORE INTO matakuliah (matakuliah_id, kode_mk, nama_matakuliah) VALUES ?',
+    [DATA_MATAKULIAH]
+  );
 
-  for (const [matakuliahId, kodeMk, namaMatakuliah] of DATA_MATAKULIAH) {
-    const [hasil] = await pool.query(
-      'INSERT IGNORE INTO matakuliah (matakuliah_id, kode_mk, nama_matakuliah) VALUES (?, ?, ?)',
-      [matakuliahId, kodeMk, namaMatakuliah]
-    );
-    ditambahkan += hasil.affectedRows;
-  }
-
+  const ditambahkan = hasil.affectedRows;
   return `${ditambahkan} mata kuliah ditambahkan (${DATA_MATAKULIAH.length - ditambahkan} dilewati).`;
 };
 

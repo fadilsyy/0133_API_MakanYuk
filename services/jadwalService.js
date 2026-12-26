@@ -1,11 +1,15 @@
-const pool = require('../config/db');
+const { denganTransaksi } = require('../config/db');
 const asistenModel = require('../models/asistenModel');
 const periodeModel = require('../models/periodeModel');
 const matakuliahModel = require('../models/matakuliahModel');
 const jadwalModel = require('../models/jadwalModel');
 const AppError = require('../utils/appError');
 const { petakanPeranPublik } = require('../utils/peran');
-const { namaHariWIB } = require('../utils/waktu');
+const {
+  namaHariWIB,
+  waktuSekarangWIB,
+  sudahBerusiaDuaBelasBulan
+} = require('../utils/waktu');
 const {
   DAFTAR_HARI,
   ambilTeks,
@@ -15,8 +19,21 @@ const {
   validasiPeriodeId,
   validasiSemester,
   validasiTahunAjaran,
-  kumpulkanKesalahan
+  validasiAtauLempar
 } = require('../utils/validasi');
+
+const tanganiErrorDuplikatJadwal = (err, pesanHari) => {
+  const duplikatUnik =
+    err.code === 'ER_DUP_ENTRY' &&
+    err.message.includes('uq_penugasan_uname_mk_hari_periode');
+  const duplikatTrigger =
+    (err.code === 'ER_SIGNAL_EXCEPTION' || err.errno === 1644) &&
+    err.message.includes('Duplikasi hari mengajar');
+
+  if (duplikatUnik || duplikatTrigger) {
+    throw new AppError(409, 'Jadwal sudah ada', { hari: pesanHari });
+  }
+};
 
 const cariPeriode = async (koneksi, { periodeId, semester, tahunAjaran }) => {
   if (periodeId) {
@@ -32,14 +49,13 @@ const cariPeriode = async (koneksi, { periodeId, semester, tahunAjaran }) => {
 
 const daftarJadwal = async (query = {}) => {
   const q = ambilTeks(query.q);
+  const unameParam = ambilTeks(query.uname);
   const periodeIdParam = ambilTeks(query.periode_id);
 
-  if (periodeIdParam) {
-    const pesanPeriode = validasiPeriodeId(periodeIdParam);
-    if (pesanPeriode) {
-      throw new AppError(400, 'Data tidak valid', { periode_id: pesanPeriode });
-    }
-  }
+  validasiAtauLempar({
+    uname: unameParam ? validasiUname(unameParam) : null,
+    periode_id: validasiPeriodeId(periodeIdParam)
+  });
 
   let periodeIdTarget = periodeIdParam;
   if (!periodeIdTarget) {
@@ -51,7 +67,11 @@ const daftarJadwal = async (query = {}) => {
     periodeIdTarget = periodeAktif.periode_id;
   }
 
-  return jadwalModel.daftarJadwal({ periodeId: periodeIdTarget, q });
+  return jadwalModel.daftarJadwal({
+    periodeId: periodeIdTarget,
+    uname: unameParam,
+    q
+  });
 };
 
 const tambahJadwal = async (tubuh = {}) => {
@@ -80,12 +100,13 @@ const tambahJadwal = async (tubuh = {}) => {
     }
   }
 
-  const hasilValidasi = kumpulkanKesalahan(petaKesalahan);
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
+  validasiAtauLempar(petaKesalahan);
 
-  const anggota = await asistenModel.cariAnggotaByUname(uname);
+  const [anggota, matakuliah] = await Promise.all([
+    asistenModel.cariAnggotaByUname(uname),
+    matakuliahModel.cariById(matakuliahId)
+  ]);
+
   if (!anggota) {
     throw new AppError(400, 'Data tidak valid', {
       uname: 'Uname bukan Asisten atau Instruktur yang terdaftar'
@@ -98,92 +119,75 @@ const tambahJadwal = async (tubuh = {}) => {
     });
   }
 
-  const matakuliah = await matakuliahModel.cariById(matakuliahId);
   if (!matakuliah) {
     throw new AppError(400, 'Data tidak valid', {
       matakuliah_id: 'Mata kuliah tidak ditemukan'
     });
   }
 
-  const koneksi = await pool.getConnection();
   let penugasanId;
   let periode;
+  const createdAt = waktuSekarangWIB();
 
   try {
-    await koneksi.beginTransaction();
+    await denganTransaksi(async (koneksi) => {
+      periode = await cariPeriode(koneksi, {
+        periodeId: periodeIdInput,
+        semester: semesterInput,
+        tahunAjaran: tahunAjaranInput
+      });
 
-    periode = await cariPeriode(koneksi, {
-      periodeId: periodeIdInput,
-      semester: semesterInput,
-      tahunAjaran: tahunAjaranInput
+      if (!periode) {
+        const kesalahanPeriode = periodeIdInput
+          ? { periode_id: 'Periode akademik tidak ditemukan' }
+          : semesterInput && tahunAjaranInput
+            ? {
+                semester: 'Periode akademik untuk semester dan tahun ajaran tersebut tidak ditemukan',
+                tahun_ajaran: 'Periode akademik untuk semester dan tahun ajaran tersebut tidak ditemukan'
+              }
+            : { periode_id: 'Periode akademik aktif belum tersedia' };
+
+        throw new AppError(400, 'Data tidak valid', kesalahanPeriode);
+      }
+
+      const duplikat = await jadwalModel.cekDuplikat(
+        {
+          uname: anggota.uname,
+          matakuliahId: matakuliah.matakuliah_id,
+          hari,
+          periodeId: periode.periode_id
+        },
+        koneksi
+      );
+
+      if (duplikat) {
+        throw new AppError(409, 'Jadwal sudah ada', {
+          hari: 'Jadwal untuk mata kuliah dan hari tersebut sudah ada'
+        });
+      }
+
+      const nomorBaru = await jadwalModel.ambilNomorIdBerikutnya(koneksi);
+      if (nomorBaru > 999) {
+        throw new AppError(422, 'Kapasitas penugasan_id sudah penuh');
+      }
+
+      penugasanId = `PH-${String(nomorBaru).padStart(3, '0')}`;
+
+      await jadwalModel.tambahJadwal(
+        {
+          penugasanId,
+          uname: anggota.uname,
+          matakuliahId: matakuliah.matakuliah_id,
+          periodeId: periode.periode_id,
+          hari,
+          createdAt
+        },
+        koneksi
+      );
     });
-
-    if (!periode) {
-      await koneksi.rollback();
-      const kesalahanPeriode = periodeIdInput
-        ? { periode_id: 'Periode akademik tidak ditemukan' }
-        : semesterInput && tahunAjaranInput
-          ? {
-              semester: 'Periode akademik untuk semester dan tahun ajaran tersebut tidak ditemukan',
-              tahun_ajaran: 'Periode akademik untuk semester dan tahun ajaran tersebut tidak ditemukan'
-            }
-          : { periode_id: 'Periode akademik aktif belum tersedia' };
-
-      throw new AppError(400, 'Data tidak valid', kesalahanPeriode);
-    }
-
-    const duplikat = await jadwalModel.cekDuplikat(
-      {
-        uname: anggota.uname,
-        matakuliahId: matakuliah.matakuliah_id,
-        hari,
-        periodeId: periode.periode_id
-      },
-      koneksi
-    );
-
-    if (duplikat) {
-      await koneksi.rollback();
-      throw new AppError(409, 'Jadwal sudah ada', {
-        hari: 'Jadwal untuk mata kuliah dan hari tersebut sudah ada'
-      });
-    }
-
-    const nomorBaru = await jadwalModel.ambilNomorIdBerikutnya(koneksi);
-    if (nomorBaru > 999) {
-      await koneksi.rollback();
-      throw new AppError(422, 'Kapasitas penugasan_id sudah penuh');
-    }
-
-    penugasanId = `PH-${String(nomorBaru).padStart(3, '0')}`;
-
-    await jadwalModel.tambahJadwal(
-      {
-        penugasanId,
-        uname: anggota.uname,
-        matakuliahId: matakuliah.matakuliah_id,
-        periodeId: periode.periode_id,
-        hari
-      },
-      koneksi
-    );
-
-    await koneksi.commit();
   } catch (err) {
-    await koneksi.rollback();
-
-    if (
-      err.code === 'ER_DUP_ENTRY' &&
-      err.message.includes('uq_penugasan_uname_mk_hari_periode')
-    ) {
-      throw new AppError(409, 'Jadwal sudah ada', {
-        hari: 'Jadwal untuk mata kuliah dan hari tersebut sudah ada'
-      });
-    }
-
+    tanganiErrorDuplikatJadwal(err, 'Jadwal untuk mata kuliah dan hari tersebut sudah ada');
     throw err;
-  } finally {
-    koneksi.release();
   }
 
   return {
@@ -197,7 +201,8 @@ const tambahJadwal = async (tubuh = {}) => {
     hari,
     periode_id: periode.periode_id,
     tahun_ajaran: periode.tahun_ajaran,
-    semester: periode.semester
+    semester: periode.semester,
+    created_at: createdAt
   };
 };
 
@@ -213,16 +218,12 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
     throw new AppError(404, 'Jadwal tidak ditemukan');
   }
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     hari: validasiHari(hariBaru),
     matakuliah_id: matakuliahIdFilter ? validasiMatakuliahId(matakuliahIdFilter) : null,
     matakuliah_id_baru: matakuliahIdBaru ? validasiMatakuliahId(matakuliahIdBaru) : null,
     periode_id: validasiPeriodeId(periodeIdFilter)
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   const jadwalLama = await jadwalModel.cariJadwalSpesifik({
     uname: unameParam,
@@ -273,15 +274,10 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
         matakuliahId: targetMk.matakuliah_id
       });
     } catch (err) {
-      if (
-        err.code === 'ER_DUP_ENTRY' &&
-        err.message.includes('uq_penugasan_uname_mk_hari_periode')
-      ) {
-        throw new AppError(409, 'Jadwal sudah ada', {
-          hari: 'Pengguna sudah memiliki jadwal mata kuliah pada hari tersebut'
-        });
-      }
-
+      tanganiErrorDuplikatJadwal(
+        err,
+        'Pengguna sudah memiliki jadwal mata kuliah pada hari tersebut'
+      );
       throw err;
     }
   }
@@ -311,14 +307,10 @@ const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
     throw new AppError(404, 'Jadwal tidak ditemukan');
   }
 
-  const hasilValidasi = kumpulkanKesalahan({
+  validasiAtauLempar({
     matakuliah_id: matakuliahId ? validasiMatakuliahId(matakuliahId) : null,
     periode_id: validasiPeriodeId(periodeIdParam)
   });
-
-  if (!hasilValidasi.valid) {
-    throw new AppError(400, 'Data tidak valid', hasilValidasi.kesalahan);
-  }
 
   let periodeIdTarget = periodeIdParam;
   if (!periodeIdTarget) {
@@ -326,12 +318,30 @@ const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
     periodeIdTarget = periodeAktif ? periodeAktif.periode_id : '';
   }
 
-  const terhapus = await jadwalModel.hapusJadwal({
+  const daftarTarget = await jadwalModel.daftarTargetHapus({
     uname: unameParam,
     hari: hariParam,
     matakuliahId,
     periodeId: periodeIdTarget
   });
+
+  if (daftarTarget.length === 0) {
+    throw new AppError(404, 'Jadwal tidak ditemukan');
+  }
+
+  const adaYangBelumSetahun = daftarTarget.some(
+    (item) => !sudahBerusiaDuaBelasBulan(item.created_at)
+  );
+  if (adaYangBelumSetahun) {
+    throw new AppError(
+      422,
+      'Data penugasan berusia kurang dari 12 bulan tidak dapat dihapus'
+    );
+  }
+
+  const terhapus = await jadwalModel.hapusByIds(
+    daftarTarget.map((item) => item.penugasan_id)
+  );
 
   if (terhapus === 0) {
     throw new AppError(404, 'Jadwal tidak ditemukan');
