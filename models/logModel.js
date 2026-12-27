@@ -60,6 +60,19 @@ const cariById = async (idLog, koneksi = pool) => {
   return baris.length > 0 ? baris[0] : null;
 };
 
+const daftarByIds = async (daftarId, koneksi = pool) => {
+  if (daftarId.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    'SELECT id_log, waktu_kirim FROM log_broadcast WHERE id_log IN (?)',
+    [daftarId]
+  );
+
+  return baris;
+};
+
 const cariDetailById = async (idLog, koneksi = pool) => {
   const [baris] = await koneksi.query(
     `SELECT
@@ -106,6 +119,19 @@ const hapusById = async (idLog, koneksi = pool) => {
   return hasil.affectedRows;
 };
 
+const hapusByIds = async (daftarId, koneksi = pool) => {
+  if (daftarId.length === 0) {
+    return 0;
+  }
+
+  const [hasil] = await koneksi.query(
+    'DELETE FROM log_broadcast WHERE id_log IN (?)',
+    [daftarId]
+  );
+
+  return hasil.affectedRows;
+};
+
 const hapusByPersonId = async (personId, koneksi = pool) => {
   const [hasil] = await koneksi.query(
     'DELETE FROM log_broadcast WHERE person_id = ?',
@@ -140,10 +166,12 @@ const hapusLogSebelum = async (batasWaktu, koneksi = pool) => {
 module.exports = {
   daftarLog,
   cariById,
+  daftarByIds,
   cariDetailById,
   tambahLog,
   ubahKeterangan,
   hapusById,
+  hapusByIds,
   hapusByPersonId,
   adaTransaksiBaruByPersonId,
   hapusLogSebelum

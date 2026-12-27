@@ -1,3 +1,4 @@
+const { denganTransaksi } = require('../config/db');
 const logModel = require('../models/logModel');
 const AppError = require('../utils/appError');
 const {
@@ -7,6 +8,8 @@ const {
   sudahBerusiaDuaBelasBulan
 } = require('../utils/waktu');
 const { ambilTeks } = require('../utils/validasi');
+
+const MAKS_HAPUS_BANYAK = 500;
 
 const parseIdPositif = (nilai) => {
   const teks = ambilTeks(nilai);
@@ -69,6 +72,57 @@ const hapusLog = async (idInput) => {
   await logModel.hapusById(idLog);
 };
 
+const hapusBanyakLog = async (tubuh = {}) => {
+  const mentah = tubuh.id_log;
+  if (!Array.isArray(mentah) || mentah.length === 0) {
+    throw new AppError(400, 'Data tidak valid', {
+      id_log: 'Pilih minimal satu log yang valid untuk dihapus'
+    });
+  }
+
+  const daftarId = [];
+  for (const item of mentah) {
+    const idLog = parseIdPositif(String(item));
+    if (!idLog) {
+      throw new AppError(400, 'Data tidak valid', {
+        id_log: 'Pilih minimal satu log yang valid untuk dihapus'
+      });
+    }
+    daftarId.push(idLog);
+  }
+
+  const daftarIdUnik = [...new Set(daftarId)];
+  if (daftarIdUnik.length > MAKS_HAPUS_BANYAK) {
+    throw new AppError(400, 'Data tidak valid', {
+      id_log: `Maksimal ${MAKS_HAPUS_BANYAK} log dapat dihapus dalam satu permintaan`
+    });
+  }
+
+  return denganTransaksi(async (koneksi) => {
+    const daftarAda = await logModel.daftarByIds(daftarIdUnik, koneksi);
+    if (daftarAda.length === 0) {
+      throw new AppError(404, 'Log broadcast tidak ditemukan');
+    }
+
+    const adaBelumSetahun = daftarAda.some(
+      (item) => !sudahBerusiaDuaBelasBulan(item.waktu_kirim)
+    );
+    if (adaBelumSetahun) {
+      throw new AppError(
+        422,
+        'Terdapat log berusia kurang dari 12 bulan yang tidak dapat dihapus'
+      );
+    }
+
+    const jumlahTerhapus = await logModel.hapusByIds(
+      daftarAda.map((item) => item.id_log),
+      koneksi
+    );
+
+    return { jumlah_terhapus: jumlahTerhapus };
+  });
+};
+
 const hapusLogLamaOtomatis = async () => {
   const batasWaktu = batasDuaPuluhEmpatBulanLaluWIB();
   const jumlahTerhapus = await logModel.hapusLogSebelum(batasWaktu);
@@ -78,5 +132,6 @@ const hapusLogLamaOtomatis = async () => {
 module.exports = {
   daftarLog,
   hapusLog,
+  hapusBanyakLog,
   hapusLogLamaOtomatis
 };

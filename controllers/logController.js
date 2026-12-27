@@ -11,7 +11,13 @@ const hapusLog = async (req, res) => {
   return sukses(res, 200, 'Log broadcast berhasil dihapus');
 };
 
+const hapusBanyakLog = async (req, res) => {
+  const data = await logService.hapusBanyakLog(req.body);
+  return sukses(res, 200, `${data.jumlah_terhapus} log broadcast berhasil dihapus`, data);
+};
+
 module.exports = {
   daftarLog,
-  hapusLog
+  hapusLog,
+  hapusBanyakLog
 };
