@@ -31,11 +31,11 @@ const formatWaktuWIB = (tanggal = new Date()) => {
   return `${tahun}-${bulan}-${hari} ${jam}:${menit}:${detik}`;
 };
 
-const waktuSekarangWIB = () => formatWaktuWIB(new Date());
+const waktuSekarangWIB = () => formatWaktuWIB(waktuAcuan());
 
-const tanggalHariIniWIB = () => formatWaktuWIB(new Date()).slice(0, 10);
+const tanggalHariIniWIB = () => formatWaktuWIB(waktuAcuan()).slice(0, 10);
 
-const namaHariWIB = (tanggal = new Date()) => {
+const namaHariWIB = (tanggal = waktuAcuan()) => {
   const wib = keObjekWIB(tanggal);
   return DAFTAR_NAMA_HARI[wib.getUTCDay()];
 };
@@ -75,6 +75,15 @@ const parseWaktuWIB = (teksWaktu) => {
   }
 
   return new Date(utcMs - OFFSET_WIB_MS);
+};
+
+const waktuAcuan = () => {
+  const simulasi = process.env.SIMULASI_WAKTU_WIB;
+  if (typeof simulasi === 'string' && simulasi.trim() !== '') {
+    const hasil = parseWaktuWIB(simulasi);
+    if (hasil) return hasil;
+  }
+  return new Date();
 };
 
 const batasBulanLaluWIB = (jumlahBulan, referensi = new Date()) => {
@@ -130,7 +139,7 @@ const formatTanggalUTC = (tanggal) => {
   return `${tahun}-${bulan}-${hari}`;
 };
 
-const ambilJendelaQrAktifWIB = (referensi = new Date()) => {
+const ambilJendelaQrAktifWIB = (referensi = waktuAcuan()) => {
   const wib = keObjekWIB(referensi);
   let dasarUtcMs = Date.UTC(
     wib.getUTCFullYear(),
@@ -161,7 +170,7 @@ const ambilJendelaQrAktifWIB = (referensi = new Date()) => {
   };
 };
 
-const msMenujuJamTujuhBerikutnyaWIB = (referensi = new Date()) => {
+const msMenujuJamTujuhBerikutnyaWIB = (referensi = waktuAcuan()) => {
   const wib = keObjekWIB(referensi);
   let targetWibMs = Date.UTC(
     wib.getUTCFullYear(),

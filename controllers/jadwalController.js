@@ -1,6 +1,11 @@
 const jadwalService = require('../services/jadwalService');
 const { sukses } = require('../utils/respons');
 
+const daftarMatakuliah = async (req, res) => {
+  const data = await jadwalService.daftarMatakuliah();
+  return sukses(res, 200, 'Daftar mata kuliah berhasil diambil', data);
+};
+
 const daftarJadwal = async (req, res) => {
   const data = await jadwalService.daftarJadwal(req.query);
   return sukses(res, 200, 'Daftar jadwal berhasil diambil', data);
@@ -37,6 +42,7 @@ const ringkasanHariIni = async (req, res) => {
 };
 
 module.exports = {
+  daftarMatakuliah,
   daftarJadwal,
   tambahJadwal,
   ubahJadwal,

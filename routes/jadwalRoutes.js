@@ -2,6 +2,7 @@ const express = require('express');
 
 const { autentikasi, izinkanPeran } = require('../middleware/authMiddleware');
 const {
+  daftarMatakuliah,
   daftarJadwal,
   tambahJadwal,
   ubahJadwal,
@@ -12,6 +13,7 @@ const {
 const router = express.Router();
 const aksesPengelola = [autentikasi, izinkanPeran('Super Admin', 'Admin')];
 
+router.get('/matakuliah', ...aksesPengelola, daftarMatakuliah);
 router.get('/jadwal', ...aksesPengelola, daftarJadwal);
 router.post('/jadwal', ...aksesPengelola, tambahJadwal);
 router.put('/jadwal/:uname/:hari', ...aksesPengelola, ubahJadwal);

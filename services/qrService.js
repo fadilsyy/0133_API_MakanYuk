@@ -67,7 +67,7 @@ const verifikasiKodeQr = (kodeQrInput, tanggalAktif) => {
   return crypto.timingSafeEqual(bufMasuk, bufBenar);
 };
 
-const ambilQrHarian = async (referensi = new Date()) => {
+const ambilQrHarian = async (referensi) => {
   const jendela = ambilJendelaQrAktifWIB(referensi);
   if (!jendela) {
     throw new AppError(404, 'Tidak ada QR aktif hari ini');

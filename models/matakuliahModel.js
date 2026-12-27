@@ -1,5 +1,15 @@
 const pool = require('../config/db');
 
+const daftarMatakuliah = async (koneksi = pool) => {
+  const [baris] = await koneksi.query(
+    `SELECT kode_mk, nama_matakuliah
+     FROM matakuliah
+     ORDER BY nama_matakuliah ASC, kode_mk ASC`
+  );
+
+  return baris;
+};
+
 const cariByKode = async (kodeMk, koneksi = pool) => {
   const [baris] = await koneksi.query(
     `SELECT kode_mk, nama_matakuliah
@@ -13,5 +23,6 @@ const cariByKode = async (kodeMk, koneksi = pool) => {
 };
 
 module.exports = {
+  daftarMatakuliah,
   cariByKode
 };

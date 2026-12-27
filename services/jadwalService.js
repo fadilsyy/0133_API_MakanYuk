@@ -47,6 +47,10 @@ const cariPeriode = async (koneksi, { periodeId, semester, tahunAjaran }) => {
   return periodeModel.ambilPeriodeAktif(koneksi);
 };
 
+const daftarMatakuliah = async () => {
+  return matakuliahModel.daftarMatakuliah();
+};
+
 const daftarJadwal = async (query = {}) => {
   const q = ambilTeks(query.q);
   const unameParam = ambilTeks(query.uname);
@@ -377,6 +381,7 @@ const ringkasanHariIni = async () => {
 };
 
 module.exports = {
+  daftarMatakuliah,
   daftarJadwal,
   tambahJadwal,
   ubahJadwal,
