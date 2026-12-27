@@ -6,6 +6,7 @@ const {
   tambahAdmin,
   ubahAdmin,
   hapusAdmin,
+  resetPasswordAdmin,
   asisten,
   instruktur,
   informasiSaya,
@@ -19,6 +20,12 @@ router.get('/admin', autentikasi, izinkanPeran('Super Admin'), daftarAdmin);
 router.post('/admin', autentikasi, izinkanPeran('Super Admin'), tambahAdmin);
 router.put('/admin/:uname', autentikasi, izinkanPeran('Super Admin'), ubahAdmin);
 router.delete('/admin/:uname', autentikasi, izinkanPeran('Super Admin'), hapusAdmin);
+router.post(
+  '/admin/:uname/reset-password',
+  autentikasi,
+  izinkanPeran('Super Admin'),
+  resetPasswordAdmin
+);
 
 // Admin dan Super Admin
 const aksesPengelola = [autentikasi, izinkanPeran('Super Admin', 'Admin')];
@@ -35,10 +42,15 @@ router.put('/instruktur/:uname', ...aksesPengelola, instruktur.ubah);
 router.delete('/instruktur/:uname', ...aksesPengelola, instruktur.hapus);
 router.post('/instruktur/:uname/reset-password', ...aksesPengelola, instruktur.resetPassword);
 
-// Khusus Asisten dan Instruktur
+// Informasi pribadi khusus Asisten dan Instruktur
 const aksesPribadi = [autentikasi, izinkanPeran('Asisten', 'Instruktur')];
-
 router.get('/saya', ...aksesPribadi, informasiSaya);
-router.put('/saya/password', ...aksesPribadi, gantiPasswordSaya);
+
+// Ganti password sendiri untuk seluruh peran terautentikasi
+const aksesSemuaPeran = [
+  autentikasi,
+  izinkanPeran('Super Admin', 'Admin', 'Asisten', 'Instruktur')
+];
+router.put('/saya/password', ...aksesSemuaPeran, gantiPasswordSaya);
 
 module.exports = router;

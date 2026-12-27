@@ -1,8 +1,14 @@
 const jwt = require('jsonwebtoken');
 
+const personModel = require('../models/personModel');
+const { petakanPeranPublik } = require('../utils/peran');
 const { gagal } = require('../utils/respons');
+const {
+  apakahJtiDicabut,
+  cocokFingerprintPassword
+} = require('../utils/token');
 
-const autentikasi = (req, res, next) => {
+const autentikasi = async (req, res, next) => {
   const headerOtorisasi = req.headers.authorization;
   if (typeof headerOtorisasi !== 'string' || !headerOtorisasi.startsWith('Bearer ')) {
     return gagal(res, 401, 'Token tidak ditemukan');
@@ -24,17 +30,46 @@ const autentikasi = (req, res, next) => {
     return gagal(res, 401, 'Token tidak valid');
   }
 
-  // Tolak selain access token (misalnya refresh token yang dipakai sebagai access token)
-  if (!payload || payload.tipe !== 'access' || !payload.uname || !payload.peran) {
+  // Tolak selain access token lengkap (termasuk token lama tanpa jti/pwd_fp)
+  if (
+    !payload ||
+    payload.tipe !== 'access' ||
+    !payload.uname ||
+    !payload.peran ||
+    !payload.jti ||
+    !payload.pwd_fp
+  ) {
     return gagal(res, 401, 'Token tidak valid');
   }
 
-  req.pengguna = {
-    uname: payload.uname,
-    peran: payload.peran
-  };
+  if (apakahJtiDicabut(payload.jti)) {
+    return gagal(res, 401, 'Sesi telah berakhir, silakan login kembali');
+  }
 
-  return next();
+  try {
+    const baris = await personModel.cariLoginByUname(payload.uname);
+    if (!baris || baris.status !== 'Aktif') {
+      return gagal(res, 401, 'Akun tidak ditemukan atau tidak aktif');
+    }
+
+    if (!cocokFingerprintPassword(baris.pass, payload.pwd_fp)) {
+      return gagal(res, 401, 'Sesi tidak lagi berlaku, silakan login kembali');
+    }
+
+    req.pengguna = {
+      person_id: baris.person_id,
+      uname: baris.uname,
+      peran: petakanPeranPublik(baris.jenis_personel)
+    };
+    req.tokenInfo = {
+      jti: payload.jti,
+      exp: payload.exp
+    };
+
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 };
 
 const izinkanPeran = (...peranDiizinkan) => {

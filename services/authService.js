@@ -5,6 +5,13 @@ const personModel = require('../models/personModel');
 const AppError = require('../utils/appError');
 const { petakanPeranPublik } = require('../utils/peran');
 const {
+  buatAccessToken,
+  buatPasanganToken,
+  cocokFingerprintPassword,
+  apakahJtiDicabut,
+  cabutJti
+} = require('../utils/token');
+const {
   ambilTeks,
   ambilPassword,
   wajibIsi,
@@ -22,10 +29,6 @@ const ambilProfilDariBaris = (baris) => {
     nama: baris.nama,
     peran: petakanPeranPublik(baris.jenis_personel)
   };
-};
-
-const buatToken = ({ uname, peran }, tipe, rahasia, masaBerlaku) => {
-  return jwt.sign({ uname, peran, tipe }, rahasia, { expiresIn: masaBerlaku });
 };
 
 const login = async (tubuh = {}) => {
@@ -48,9 +51,11 @@ const login = async (tubuh = {}) => {
     throw new AppError(401, 'Uname atau password salah');
   }
 
+  const { access_token, refresh_token } = buatPasanganToken(profil, baris.pass);
+
   return {
-    access_token: buatToken(profil, 'access', process.env.JWT_SECRET, process.env.JWT_ACCESS_EXPIRES),
-    refresh_token: buatToken(profil, 'refresh', process.env.JWT_REFRESH_SECRET, process.env.JWT_REFRESH_EXPIRES),
+    access_token,
+    refresh_token,
     uname: profil.uname,
     nama: profil.nama,
     peran: profil.peran
@@ -75,23 +80,63 @@ const refresh = async (tubuh = {}) => {
     throw new AppError(401, 'Refresh token tidak valid');
   }
 
-  // Tolak selain refresh token (misalnya access token yang dipakai di /auth/refresh)
-  if (!payload || payload.tipe !== 'refresh' || !payload.uname) {
+  // Tolak selain refresh token lengkap (termasuk token lama tanpa jti/pwd_fp)
+  if (
+    !payload ||
+    payload.tipe !== 'refresh' ||
+    !payload.uname ||
+    !payload.jti ||
+    !payload.pwd_fp
+  ) {
     throw new AppError(401, 'Refresh token tidak valid');
   }
 
-  const baris = await personModel.cariProfilByUname(payload.uname);
+  if (apakahJtiDicabut(payload.jti)) {
+    throw new AppError(401, 'Sesi telah berakhir, silakan login kembali');
+  }
+
+  const baris = await personModel.cariLoginByUname(payload.uname);
   const profil = ambilProfilDariBaris(baris);
   if (!profil) {
     throw new AppError(401, 'Akun tidak ditemukan atau tidak aktif');
   }
 
+  if (!cocokFingerprintPassword(baris.pass, payload.pwd_fp)) {
+    throw new AppError(401, 'Sesi tidak lagi berlaku, silakan login kembali');
+  }
+
   return {
-    access_token: buatToken(profil, 'access', process.env.JWT_SECRET, process.env.JWT_ACCESS_EXPIRES)
+    access_token: buatAccessToken(profil, baris.pass)
   };
+};
+
+const logout = async (pengguna, tokenInfo, tubuh = {}) => {
+  if (tokenInfo && tokenInfo.jti) {
+    cabutJti(tokenInfo.jti, tokenInfo.exp);
+  }
+
+  const teksRefresh = ambilTeks(tubuh.refresh_token);
+  if (!teksRefresh) {
+    return;
+  }
+
+  try {
+    const payload = jwt.verify(teksRefresh, process.env.JWT_REFRESH_SECRET);
+    if (
+      payload &&
+      payload.tipe === 'refresh' &&
+      payload.uname === pengguna.uname &&
+      payload.jti
+    ) {
+      cabutJti(payload.jti, payload.exp);
+    }
+  } catch (_err) {
+    // Abaikan refresh token yang sudah kedaluwarsa atau tidak valid saat logout
+  }
 };
 
 module.exports = {
   login,
-  refresh
+  refresh,
+  logout
 };

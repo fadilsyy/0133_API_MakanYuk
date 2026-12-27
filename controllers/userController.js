@@ -22,6 +22,11 @@ const hapusAdmin = async (req, res) => {
   return sukses(res, 200, 'Admin berhasil dihapus');
 };
 
+const resetPasswordAdmin = async (req, res) => {
+  await userService.resetPasswordAdmin(req.params.uname, req.body);
+  return sukses(res, 200, 'Password admin berhasil direset');
+};
+
 const buatHandlerAnggota = (jenis) => {
   const { label } = KONFIGURASI_ANGGOTA[jenis];
   const labelKecil = label.toLowerCase();
@@ -59,8 +64,8 @@ const informasiSaya = async (req, res) => {
 };
 
 const gantiPasswordSaya = async (req, res) => {
-  await userService.gantiPasswordSaya(req.pengguna.uname, req.body);
-  return sukses(res, 200, 'Password berhasil diubah');
+  const data = await userService.gantiPasswordSaya(req.pengguna.uname, req.body);
+  return sukses(res, 200, 'Password berhasil diubah', data);
 };
 
 module.exports = {
@@ -68,6 +73,7 @@ module.exports = {
   tambahAdmin,
   ubahAdmin,
   hapusAdmin,
+  resetPasswordAdmin,
   asisten,
   instruktur,
   informasiSaya,

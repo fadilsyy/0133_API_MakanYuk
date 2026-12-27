@@ -8,6 +8,7 @@ const pengambilanModel = require('../models/pengambilanModel');
 const logModel = require('../models/logModel');
 const AppError = require('../utils/appError');
 const { KONFIGURASI_ANGGOTA, petakanPeranPublik } = require('../utils/peran');
+const { buatPasanganToken } = require('../utils/token');
 const {
   namaHariWIB,
   tanggalHariIniWIB,
@@ -202,6 +203,21 @@ const hapusAdmin = async (unameInput) => {
     await logModel.hapusByPersonId(adminAda.person_id, koneksi);
     await personModel.hapusPerson(adminAda.person_id, koneksi);
   });
+};
+
+const resetPasswordAdmin = async (unameInput, tubuh = {}) => {
+  const adminAda = await personModel.cariAdminByUname(ambilTeks(unameInput));
+  if (!adminAda) {
+    throw new AppError(404, 'Admin tidak ditemukan');
+  }
+
+  const passwordBaru = ambilPassword(tubuh.password_baru);
+  validasiAtauLempar({
+    password_baru: validasiPassword(passwordBaru, 'Password baru')
+  });
+
+  const hashPassword = await bcrypt.hash(passwordBaru, 10);
+  await personModel.ubahPassword(adminAda.person_id, hashPassword);
 };
 
 const daftarAnggota = async (jenis, qInput) => {
@@ -452,8 +468,8 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
     password_baru: validasiPassword(passwordBaru, 'Password baru')
   });
 
-  const akun = await personModel.cariPassByUname(uname);
-  if (!akun) {
+  const akun = await personModel.cariLoginByUname(uname);
+  if (!akun || akun.status !== 'Aktif') {
     throw new AppError(404, 'Akun tidak ditemukan');
   }
 
@@ -466,6 +482,14 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
 
   const hashBaru = await bcrypt.hash(passwordBaru, 10);
   await personModel.ubahPassword(akun.person_id, hashBaru);
+
+  return buatPasanganToken(
+    {
+      uname: akun.uname,
+      peran: petakanPeranPublik(akun.jenis_personel)
+    },
+    hashBaru
+  );
 };
 
 module.exports = {
@@ -473,6 +497,7 @@ module.exports = {
   tambahAdmin,
   ubahAdmin,
   hapusAdmin,
+  resetPasswordAdmin,
   daftarAnggota,
   tambahAnggota,
   ubahAnggota,

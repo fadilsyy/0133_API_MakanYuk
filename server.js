@@ -30,8 +30,33 @@ try {
 }
 
 const app = express();
+app.disable('x-powered-by');
 
-app.use(cors());
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  return next();
+});
+
+const daftarOriginDiizinkan = String(process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Klien native/Android tidak mengirim header Origin
+      if (!origin || daftarOriginDiizinkan.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(null, false);
+    }
+  })
+);
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/api/v1/status', (req, res) => {

@@ -202,6 +202,7 @@ const tambahJadwal = async (tubuh = {}) => {
     uname: anggota.uname,
     nama: anggota.nama,
     jenis: petakanPeranPublik(anggota.peran),
+    status: anggota.status,
     kode_mk: matakuliah.kode_mk,
     nama_matakuliah: matakuliah.nama_matakuliah,
     hari,
@@ -293,6 +294,7 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
     uname: jadwalLama.uname,
     nama: jadwalLama.nama,
     jenis: jadwalLama.jenis,
+    status: jadwalLama.status,
     kode_mk: targetMk.kode_mk,
     nama_matakuliah: targetMk.nama_matakuliah,
     hari: hariBaru,
@@ -376,7 +378,11 @@ const ringkasanHariIni = async () => {
       hari,
       periodeId: periodeAktif.periode_id
     }),
-    pengambilanModel.hitungSudahMengambilPadaTanggal(tanggal, periodeAktif.periode_id)
+    pengambilanModel.hitungSudahMengambilPadaTanggal({
+      hari,
+      tanggal,
+      periodeId: periodeAktif.periode_id
+    })
   ]);
 
   return {

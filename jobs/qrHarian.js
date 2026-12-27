@@ -10,7 +10,9 @@ const catatAktivasiQr = async () => {
   try {
     const jendela = ambilJendelaQrAktifWIB();
     if (!jendela) {
-      console.log('[qrHarian] Hari Minggu: tidak ada QR harian yang diaktifkan.');
+      console.log(
+        '[qrHarian] Belum ada QR harian aktif (hari Minggu atau sebelum pukul 07.00 WIB).'
+      );
       return;
     }
 

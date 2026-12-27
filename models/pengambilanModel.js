@@ -32,13 +32,21 @@ const catatPengambilan = async (
   );
 };
 
-const hitungSudahMengambilPadaTanggal = async (tanggal, periodeId, koneksi = pool) => {
+const hitungSudahMengambilPadaTanggal = async (
+  { hari, tanggal, periodeId },
+  koneksi = pool
+) => {
   const [baris] = await koneksi.query(
     `SELECT COUNT(DISTINCT pg.person_id) AS jumlah
      FROM pengambilan_harian pg
+     INNER JOIN (
+       SELECT DISTINCT pn.person_id
+       FROM penugasan pn
+       WHERE pn.hari = ? AND pn.periode_id = ?
+     ) j ON j.person_id = pg.person_id
      INNER JOIN person p ON p.person_id = pg.person_id
      WHERE pg.tanggal = ? AND pg.periode_id = ? AND p.status = ?`,
-    [tanggal, periodeId, 'Aktif']
+    [hari, periodeId, tanggal, periodeId, 'Aktif']
   );
 
   return Number(baris[0]?.jumlah || 0);

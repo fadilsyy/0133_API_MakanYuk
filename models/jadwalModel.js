@@ -7,6 +7,7 @@ const SELECT_JADWAL_DASAR = `SELECT
       p.uname,
       p.nama,
       CASE WHEN p.jenis_personel = 'Asisten Dosen' THEN 'Asisten' ELSE p.jenis_personel END AS jenis,
+      p.status,
       pn.kode_mk,
       mk.nama_matakuliah,
       pn.hari,

@@ -86,7 +86,7 @@ const waktuAcuan = () => {
   return new Date();
 };
 
-const batasBulanLaluWIB = (jumlahBulan, referensi = new Date()) => {
+const batasBulanLaluWIB = (jumlahBulan, referensi = waktuAcuan()) => {
   const wib = keObjekWIB(referensi);
   const targetBulanTotal = wib.getUTCFullYear() * 12 + wib.getUTCMonth() - jumlahBulan;
   const tahun = Math.floor(targetBulanTotal / 12);
@@ -108,15 +108,15 @@ const batasBulanLaluWIB = (jumlahBulan, referensi = new Date()) => {
   return formatWaktuWIB(new Date(batasUtcMs - OFFSET_WIB_MS));
 };
 
-const batasDuaBelasBulanLaluWIB = (referensi = new Date()) => {
+const batasDuaBelasBulanLaluWIB = (referensi = waktuAcuan()) => {
   return batasBulanLaluWIB(12, referensi);
 };
 
-const batasDuaPuluhEmpatBulanLaluWIB = (referensi = new Date()) => {
+const batasDuaPuluhEmpatBulanLaluWIB = (referensi = waktuAcuan()) => {
   return batasBulanLaluWIB(24, referensi);
 };
 
-const sudahBerusiaDuaBelasBulan = (teksWaktuWIB, referensi = new Date()) => {
+const sudahBerusiaDuaBelasBulan = (teksWaktuWIB, referensi = waktuAcuan()) => {
   const teksNormal =
     typeof teksWaktuWIB === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(teksWaktuWIB.trim())
       ? `${teksWaktuWIB.trim()} 00:00:00`
@@ -141,32 +141,20 @@ const formatTanggalUTC = (tanggal) => {
 
 const ambilJendelaQrAktifWIB = (referensi = waktuAcuan()) => {
   const wib = keObjekWIB(referensi);
-  let dasarUtcMs = Date.UTC(
-    wib.getUTCFullYear(),
-    wib.getUTCMonth(),
-    wib.getUTCDate()
-  );
+  const hari = DAFTAR_NAMA_HARI[wib.getUTCDay()];
 
-  // Sebelum pukul 07.00 WIB, QR yang masih berlaku adalah milik hari sebelumnya
-  if (wib.getUTCHours() < JAM_MULAI_QR_WIB) {
-    dasarUtcMs -= SATU_HARI_MS;
-  }
-
-  const objekAktif = new Date(dasarUtcMs);
-  const hari = DAFTAR_NAMA_HARI[objekAktif.getUTCDay()];
-  if (hari === 'Minggu') {
+  // QR mengikuti tanggal kalender WIB dan hanya aktif mulai pukul 07.00 WIB (Senin–Sabtu)
+  if (hari === 'Minggu' || wib.getUTCHours() < JAM_MULAI_QR_WIB) {
     return null;
   }
 
-  const objekEsok = new Date(dasarUtcMs + SATU_HARI_MS);
-  const tanggal = formatTanggalUTC(objekAktif);
-  const tanggalEsok = formatTanggalUTC(objekEsok);
+  const tanggal = formatTanggalUTC(wib);
 
   return {
     tanggal,
     hari,
     dibuat_pada: `${tanggal} 07:00:00`,
-    berlaku_hingga: `${tanggalEsok} 07:00:00`
+    berlaku_hingga: `${tanggal} 23:59:59`
   };
 };
 

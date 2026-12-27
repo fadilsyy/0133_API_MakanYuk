@@ -11,7 +11,13 @@ const refresh = async (req, res) => {
   return sukses(res, 200, 'Token berhasil diperbarui', data);
 };
 
+const logout = async (req, res) => {
+  await authService.logout(req.pengguna, req.tokenInfo, req.body);
+  return sukses(res, 200, 'Logout berhasil');
+};
+
 module.exports = {
   login,
-  refresh
+  refresh,
+  logout
 };
