@@ -49,9 +49,19 @@ const cariSuperAdmin = async (koneksi = pool) => {
   return baris.length > 0 ? baris[0] : null;
 };
 
-const daftarAdmin = async (q, koneksi = pool) => {
+const daftarAdmin = async (q, batasDuaBelasBulan = null, koneksi = pool) => {
   const kondisi = ['jenis_personel = ?'];
+  const parameterSelect = [];
   const parameter = ['Admin'];
+
+  let ekspresiBolehHapus = '1 AS boleh_hapus';
+  if (batasDuaBelasBulan) {
+    ekspresiBolehHapus = `CASE WHEN EXISTS (
+      SELECT 1 FROM log_broadcast lb
+      WHERE lb.person_id = person.person_id AND lb.waktu_kirim > ?
+    ) THEN 0 ELSE 1 END AS boleh_hapus`;
+    parameterSelect.push(batasDuaBelasBulan);
+  }
 
   if (q) {
     const pola = buatPolaLike(q);
@@ -67,17 +77,31 @@ const daftarAdmin = async (q, koneksi = pool) => {
       no_tlpn,
       alamat,
       jenis_personel AS peran,
-      status
+      status,
+      ${ekspresiBolehHapus}
      FROM person
      WHERE ${kondisi.join(' AND ')}
      ORDER BY nama ASC`,
-    parameter
+    [...parameterSelect, ...parameter]
   );
 
-  return baris;
+  return baris.map((item) => ({
+    ...item,
+    boleh_hapus: Boolean(item.boleh_hapus)
+  }));
 };
 
-const cariAdminByUname = async (uname, koneksi = pool) => {
+const cariAdminByUname = async (uname, koneksi = pool, batasDuaBelasBulan = null) => {
+  const parameterSelect = [];
+  let ekspresiBolehHapus = '1 AS boleh_hapus';
+  if (batasDuaBelasBulan) {
+    ekspresiBolehHapus = `CASE WHEN EXISTS (
+      SELECT 1 FROM log_broadcast lb
+      WHERE lb.person_id = person.person_id AND lb.waktu_kirim > ?
+    ) THEN 0 ELSE 1 END AS boleh_hapus`;
+    parameterSelect.push(batasDuaBelasBulan);
+  }
+
   const [baris] = await koneksi.query(
     `SELECT
       person_id,
@@ -86,19 +110,59 @@ const cariAdminByUname = async (uname, koneksi = pool) => {
       no_tlpn,
       alamat,
       jenis_personel AS peran,
-      status
+      status,
+      ${ekspresiBolehHapus}
      FROM person
      WHERE uname = ? AND jenis_personel = ?
      LIMIT 1`,
-    [uname, 'Admin']
+    [...parameterSelect, uname, 'Admin']
   );
 
-  return baris.length > 0 ? baris[0] : null;
+  if (baris.length === 0) {
+    return null;
+  }
+
+  return {
+    ...baris[0],
+    boleh_hapus: Boolean(baris[0].boleh_hapus)
+  };
 };
 
-const daftarByPeran = async (peranDb, q, koneksi = pool) => {
+const daftarAdminByUnames = async (daftarUname, koneksi = pool) => {
+  if (daftarUname.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    `SELECT person_id, uname, nama AS nama_admin, status
+     FROM person
+     WHERE jenis_personel = ? AND uname IN (?)`,
+    ['Admin', daftarUname]
+  );
+
+  return baris;
+};
+
+const daftarByPeran = async (peranDb, q, opsi = {}, koneksi = pool) => {
+  const { batasDuaBelasBulan = null, batasTanggalDuaBelasBulan = null } = opsi;
   const kondisi = ['jenis_personel = ?'];
+  const parameterSelect = [];
   const parameter = [peranDb];
+
+  let ekspresiBolehHapus = '1 AS boleh_hapus';
+  if (batasDuaBelasBulan && batasTanggalDuaBelasBulan) {
+    ekspresiBolehHapus = `CASE WHEN (
+      (SELECT COUNT(DISTINCT pn.periode_id) FROM penugasan pn WHERE pn.person_id = person.person_id) >= 2
+      OR EXISTS (SELECT 1 FROM penugasan pn WHERE pn.person_id = person.person_id AND pn.created_at > ?)
+      OR EXISTS (SELECT 1 FROM pengambilan_harian pg WHERE pg.person_id = person.person_id AND pg.tanggal > ?)
+      OR EXISTS (SELECT 1 FROM log_broadcast lb WHERE lb.person_id = person.person_id AND lb.waktu_kirim > ?)
+    ) THEN 0 ELSE 1 END AS boleh_hapus`;
+    parameterSelect.push(
+      batasDuaBelasBulan,
+      batasTanggalDuaBelasBulan,
+      batasDuaBelasBulan
+    );
+  }
 
   if (q) {
     const pola = buatPolaLike(q);
@@ -107,11 +171,29 @@ const daftarByPeran = async (peranDb, q, koneksi = pool) => {
   }
 
   const [baris] = await koneksi.query(
-    `SELECT person_id, uname, nama, id_tele, status
+    `SELECT person_id, uname, nama, id_tele, status, ${ekspresiBolehHapus}
      FROM person
      WHERE ${kondisi.join(' AND ')}
      ORDER BY nama ASC`,
-    parameter
+    [...parameterSelect, ...parameter]
+  );
+
+  return baris.map((item) => ({
+    ...item,
+    boleh_hapus: Boolean(item.boleh_hapus)
+  }));
+};
+
+const daftarByUnamesDanPeran = async (daftarUname, peranDb, koneksi = pool) => {
+  if (daftarUname.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    `SELECT person_id, uname, nama, status
+     FROM person
+     WHERE jenis_personel = ? AND uname IN (?)`,
+    [peranDb, daftarUname]
   );
 
   return baris;
@@ -266,7 +348,9 @@ module.exports = {
   cariSuperAdmin,
   daftarAdmin,
   cariAdminByUname,
+  daftarAdminByUnames,
   daftarByPeran,
+  daftarByUnamesDanPeran,
   cariByUnameDanPeran,
   cariPenerimaByUname,
   cekUnameAda,

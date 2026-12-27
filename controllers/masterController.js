@@ -21,6 +21,11 @@ const hapusMatakuliah = async (req, res) => {
   return sukses(res, 200, 'Mata kuliah berhasil dihapus');
 };
 
+const hapusBanyakMatakuliah = async (req, res) => {
+  const data = await masterService.hapusBanyakMatakuliah(req.body);
+  return sukses(res, 200, `${data.jumlah_terhapus} mata kuliah berhasil dihapus`, data);
+};
+
 const daftarPeriode = async (req, res) => {
   const data = await masterService.daftarPeriode(req.query.q);
   return sukses(res, 200, 'Daftar periode akademik berhasil diambil', data);
@@ -41,13 +46,20 @@ const hapusPeriode = async (req, res) => {
   return sukses(res, 200, 'Periode akademik berhasil dihapus');
 };
 
+const hapusBanyakPeriode = async (req, res) => {
+  const data = await masterService.hapusBanyakPeriode(req.body);
+  return sukses(res, 200, `${data.jumlah_terhapus} periode akademik berhasil dihapus`, data);
+};
+
 module.exports = {
   daftarMatakuliah,
   tambahMatakuliah,
   ubahMatakuliah,
   hapusMatakuliah,
+  hapusBanyakMatakuliah,
   daftarPeriode,
   tambahPeriode,
   ubahPeriode,
-  hapusPeriode
+  hapusPeriode,
+  hapusBanyakPeriode
 };

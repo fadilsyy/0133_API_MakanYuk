@@ -3,9 +3,11 @@ const express = require('express');
 const { autentikasi, izinkanPeran } = require('../middleware/authMiddleware');
 const {
   daftarAdmin,
+  detailAdmin,
   tambahAdmin,
   ubahAdmin,
   hapusAdmin,
+  hapusBanyakAdmin,
   resetPasswordAdmin,
   asisten,
   instruktur,
@@ -18,6 +20,8 @@ const router = express.Router();
 // Khusus Super Admin
 router.get('/admin', autentikasi, izinkanPeran('Super Admin'), daftarAdmin);
 router.post('/admin', autentikasi, izinkanPeran('Super Admin'), tambahAdmin);
+router.post('/admin/hapus-banyak', autentikasi, izinkanPeran('Super Admin'), hapusBanyakAdmin);
+router.get('/admin/:uname', autentikasi, izinkanPeran('Super Admin'), detailAdmin);
 router.put('/admin/:uname', autentikasi, izinkanPeran('Super Admin'), ubahAdmin);
 router.delete('/admin/:uname', autentikasi, izinkanPeran('Super Admin'), hapusAdmin);
 router.post(
@@ -32,12 +36,14 @@ const aksesPengelola = [autentikasi, izinkanPeran('Super Admin', 'Admin')];
 
 router.get('/asisten', ...aksesPengelola, asisten.daftar);
 router.post('/asisten', ...aksesPengelola, asisten.tambah);
+router.post('/asisten/hapus-banyak', ...aksesPengelola, asisten.hapusBanyak);
 router.put('/asisten/:uname', ...aksesPengelola, asisten.ubah);
 router.delete('/asisten/:uname', ...aksesPengelola, asisten.hapus);
 router.post('/asisten/:uname/reset-password', ...aksesPengelola, asisten.resetPassword);
 
 router.get('/instruktur', ...aksesPengelola, instruktur.daftar);
 router.post('/instruktur', ...aksesPengelola, instruktur.tambah);
+router.post('/instruktur/hapus-banyak', ...aksesPengelola, instruktur.hapusBanyak);
 router.put('/instruktur/:uname', ...aksesPengelola, instruktur.ubah);
 router.delete('/instruktur/:uname', ...aksesPengelola, instruktur.hapus);
 router.post('/instruktur/:uname/reset-password', ...aksesPengelola, instruktur.resetPassword);

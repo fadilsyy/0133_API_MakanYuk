@@ -37,8 +37,51 @@ const generatePersonId = async (koneksi) => {
   return `PS-${String(nomorBaru).padStart(3, '0')}`;
 };
 
+const MAKS_HAPUS_BANYAK = 500;
+
+const validasiDaftarUname = (mentah) => {
+  if (!Array.isArray(mentah) || mentah.length === 0) {
+    throw new AppError(400, 'Data tidak valid', {
+      uname: 'Pilih minimal satu akun yang valid untuk dihapus'
+    });
+  }
+
+  const daftar = [];
+  for (const item of mentah) {
+    const uname = ambilTeks(item);
+    if (!uname || validasiUname(uname)) {
+      throw new AppError(400, 'Data tidak valid', {
+        uname: 'Pilih minimal satu akun yang valid untuk dihapus'
+      });
+    }
+    daftar.push(uname);
+  }
+
+  const unik = [...new Set(daftar)];
+  if (unik.length > MAKS_HAPUS_BANYAK) {
+    throw new AppError(400, 'Data tidak valid', {
+      uname: `Maksimal ${MAKS_HAPUS_BANYAK} akun dapat dihapus dalam satu permintaan`
+    });
+  }
+
+  return unik;
+};
+
 const daftarAdmin = async (qInput) => {
-  return personModel.daftarAdmin(ambilTeks(qInput));
+  return personModel.daftarAdmin(ambilTeks(qInput), batasDuaBelasBulanLaluWIB());
+};
+
+const detailAdmin = async (unameInput) => {
+  const adminAda = await personModel.cariAdminByUname(
+    ambilTeks(unameInput),
+    undefined,
+    batasDuaBelasBulanLaluWIB()
+  );
+  if (!adminAda) {
+    throw new AppError(404, 'Admin tidak ditemukan');
+  }
+
+  return adminAda;
 };
 
 const tambahAdmin = async (tubuh = {}) => {
@@ -111,7 +154,8 @@ const tambahAdmin = async (tubuh = {}) => {
     no_tlpn: noTlpn,
     alamat,
     peran: 'Admin',
-    status: 'Aktif'
+    status: 'Aktif',
+    boleh_hapus: true
   };
 };
 
@@ -205,6 +249,40 @@ const hapusAdmin = async (unameInput) => {
   });
 };
 
+const hapusBanyakAdmin = async (tubuh = {}) => {
+  const daftarUname = validasiDaftarUname(tubuh.uname);
+
+  return denganTransaksi(async (koneksi) => {
+    const daftarAda = await personModel.daftarAdminByUnames(daftarUname, koneksi);
+    if (daftarAda.length === 0) {
+      throw new AppError(404, 'Admin tidak ditemukan');
+    }
+
+    const batas12 = batasDuaBelasBulanLaluWIB();
+    for (const admin of daftarAda) {
+      const adaLogBaru = await logModel.adaTransaksiBaruByPersonId(
+        admin.person_id,
+        batas12,
+        koneksi
+      );
+      if (adaLogBaru) {
+        throw new AppError(
+          422,
+          'Terdapat akun Admin yang masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+        );
+      }
+    }
+
+    for (const admin of daftarAda) {
+      await personModel.hapusPerangkatByPersonId(admin.person_id, koneksi);
+      await logModel.hapusByPersonId(admin.person_id, koneksi);
+      await personModel.hapusPerson(admin.person_id, koneksi);
+    }
+
+    return { jumlah_terhapus: daftarAda.length };
+  });
+};
+
 const resetPasswordAdmin = async (unameInput, tubuh = {}) => {
   const adminAda = await personModel.cariAdminByUname(ambilTeks(unameInput));
   if (!adminAda) {
@@ -222,7 +300,11 @@ const resetPasswordAdmin = async (unameInput, tubuh = {}) => {
 
 const daftarAnggota = async (jenis, qInput) => {
   const { peranDb } = KONFIGURASI_ANGGOTA[jenis];
-  return personModel.daftarByPeran(peranDb, ambilTeks(qInput));
+  const batas12 = batasDuaBelasBulanLaluWIB();
+  return personModel.daftarByPeran(peranDb, ambilTeks(qInput), {
+    batasDuaBelasBulan: batas12,
+    batasTanggalDuaBelasBulan: batas12.slice(0, 10)
+  });
 };
 
 const tambahAnggota = async (jenis, tubuh = {}) => {
@@ -292,7 +374,8 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
     uname,
     nama,
     id_tele: idTele,
-    status: 'Aktif'
+    status: 'Aktif',
+    boleh_hapus: true
   };
 };
 
@@ -406,6 +489,63 @@ const hapusAnggota = async (jenis, unameInput) => {
   });
 };
 
+const hapusBanyakAnggota = async (jenis, tubuh = {}) => {
+  const { peranDb, label } = KONFIGURASI_ANGGOTA[jenis];
+  const daftarUname = validasiDaftarUname(tubuh.uname);
+
+  return denganTransaksi(async (koneksi) => {
+    const daftarAda = await personModel.daftarByUnamesDanPeran(
+      daftarUname,
+      peranDb,
+      koneksi
+    );
+    if (daftarAda.length === 0) {
+      throw new AppError(404, `${label} tidak ditemukan`);
+    }
+
+    const batas12 = batasDuaBelasBulanLaluWIB();
+    const batasTanggal12 = batas12.slice(0, 10);
+
+    for (const anggota of daftarAda) {
+      const [jumlahPeriode, adaPenugasanBaru, adaPengambilanBaru, adaLogBaru] =
+        await Promise.all([
+          jadwalModel.hitungJumlahPeriode(anggota.person_id, koneksi),
+          jadwalModel.adaTransaksiBaruByPersonId(anggota.person_id, batas12, koneksi),
+          pengambilanModel.adaTransaksiBaruByPersonId(
+            anggota.person_id,
+            batasTanggal12,
+            koneksi
+          ),
+          logModel.adaTransaksiBaruByPersonId(anggota.person_id, batas12, koneksi)
+        ]);
+
+      if (jumlahPeriode >= 2) {
+        throw new AppError(
+          422,
+          'Terdapat akun penerima yang sudah memiliki riwayat 2 semester atau lebih dan tidak dapat dihapus'
+        );
+      }
+
+      if (adaPenugasanBaru || adaPengambilanBaru || adaLogBaru) {
+        throw new AppError(
+          422,
+          'Terdapat akun yang masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+        );
+      }
+    }
+
+    for (const anggota of daftarAda) {
+      await pengambilanModel.hapusByPersonId(anggota.person_id, koneksi);
+      await jadwalModel.hapusByPersonId(anggota.person_id, koneksi);
+      await personModel.hapusPerangkatByPersonId(anggota.person_id, koneksi);
+      await logModel.hapusByPersonId(anggota.person_id, koneksi);
+      await personModel.hapusPerson(anggota.person_id, koneksi);
+    }
+
+    return { jumlah_terhapus: daftarAda.length };
+  });
+};
+
 const resetPasswordAnggota = async (jenis, unameInput, tubuh = {}) => {
   const { peranDb, label } = KONFIGURASI_ANGGOTA[jenis];
   const anggotaAda = await personModel.cariByUnameDanPeran(
@@ -494,14 +634,17 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
 
 module.exports = {
   daftarAdmin,
+  detailAdmin,
   tambahAdmin,
   ubahAdmin,
   hapusAdmin,
+  hapusBanyakAdmin,
   resetPasswordAdmin,
   daftarAnggota,
   tambahAnggota,
   ubahAnggota,
   hapusAnggota,
+  hapusBanyakAnggota,
   resetPasswordAnggota,
   informasiSaya,
   gantiPasswordSaya

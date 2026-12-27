@@ -7,6 +7,7 @@ const {
   wajibIsi,
   validasiKodeMk,
   validasiNamaMatakuliah,
+  validasiPeriodeId,
   validasiSemester,
   validasiTahunAjaran,
   validasiAtauLempar
@@ -45,7 +46,8 @@ const tambahMatakuliah = async (tubuh = {}) => {
 
   return {
     kode_mk: kodeMk,
-    nama_matakuliah: namaMatakuliah
+    nama_matakuliah: namaMatakuliah,
+    boleh_hapus: true
   };
 };
 
@@ -85,6 +87,54 @@ const hapusMatakuliah = async (kodeMkInput) => {
   }
 
   await matakuliahModel.hapusMatakuliah(ada.kode_mk);
+};
+
+const MAKS_HAPUS_BANYAK = 500;
+
+const hapusBanyakMatakuliah = async (tubuh = {}) => {
+  const mentah = tubuh.kode_mk;
+  if (!Array.isArray(mentah) || mentah.length === 0) {
+    throw new AppError(400, 'Data tidak valid', {
+      kode_mk: 'Pilih minimal satu mata kuliah yang valid untuk dihapus'
+    });
+  }
+
+  const daftarKode = [];
+  for (const item of mentah) {
+    const kode = ambilTeks(item);
+    if (!kode || validasiKodeMk(kode)) {
+      throw new AppError(400, 'Data tidak valid', {
+        kode_mk: 'Pilih minimal satu mata kuliah yang valid untuk dihapus'
+      });
+    }
+    daftarKode.push(kode);
+  }
+
+  const daftarUnik = [...new Set(daftarKode)];
+  if (daftarUnik.length > MAKS_HAPUS_BANYAK) {
+    throw new AppError(400, 'Data tidak valid', {
+      kode_mk: `Maksimal ${MAKS_HAPUS_BANYAK} mata kuliah dapat dihapus dalam satu permintaan`
+    });
+  }
+
+  return denganTransaksi(async (koneksi) => {
+    const daftarAda = await matakuliahModel.daftarByKodes(daftarUnik, koneksi);
+    if (daftarAda.length === 0) {
+      throw new AppError(404, 'Mata kuliah tidak ditemukan');
+    }
+
+    const kodeAda = daftarAda.map((item) => item.kode_mk);
+    const kodeDipakai = await matakuliahModel.daftarKodeDipakai(kodeAda, koneksi);
+    if (kodeDipakai.length > 0) {
+      throw new AppError(
+        422,
+        'Terdapat mata kuliah yang masih digunakan pada jadwal mengajar dan tidak dapat dihapus'
+      );
+    }
+
+    const jumlahTerhapus = await matakuliahModel.hapusByKodes(kodeAda, koneksi);
+    return { jumlah_terhapus: jumlahTerhapus };
+  });
 };
 
 const daftarPeriode = async (qInput) => {
@@ -143,7 +193,8 @@ const tambahPeriode = async (tubuh = {}) => {
     periode_id: periodeId,
     tahun_ajaran: tahunAjaran,
     semester,
-    aktif: aktif ? aktif.periode_id === periodeId : false
+    aktif: aktif ? aktif.periode_id === periodeId : false,
+    boleh_hapus: true
   };
 };
 
@@ -209,13 +260,61 @@ const hapusPeriode = async (periodeIdInput) => {
   await periodeModel.hapusPeriode(ada.periode_id);
 };
 
+const hapusBanyakPeriode = async (tubuh = {}) => {
+  const mentah = tubuh.periode_id;
+  if (!Array.isArray(mentah) || mentah.length === 0) {
+    throw new AppError(400, 'Data tidak valid', {
+      periode_id: 'Pilih minimal satu periode yang valid untuk dihapus'
+    });
+  }
+
+  const daftarId = [];
+  for (const item of mentah) {
+    const id = ambilTeks(item);
+    if (!id || validasiPeriodeId(id)) {
+      throw new AppError(400, 'Data tidak valid', {
+        periode_id: 'Pilih minimal satu periode yang valid untuk dihapus'
+      });
+    }
+    daftarId.push(id);
+  }
+
+  const daftarUnik = [...new Set(daftarId)];
+  if (daftarUnik.length > MAKS_HAPUS_BANYAK) {
+    throw new AppError(400, 'Data tidak valid', {
+      periode_id: `Maksimal ${MAKS_HAPUS_BANYAK} periode dapat dihapus dalam satu permintaan`
+    });
+  }
+
+  return denganTransaksi(async (koneksi) => {
+    const daftarAda = await periodeModel.daftarByIds(daftarUnik, koneksi);
+    if (daftarAda.length === 0) {
+      throw new AppError(404, 'Periode akademik tidak ditemukan');
+    }
+
+    const idAda = daftarAda.map((item) => item.periode_id);
+    const idDipakai = await periodeModel.daftarIdDipakai(idAda, koneksi);
+    if (idDipakai.length > 0) {
+      throw new AppError(
+        422,
+        'Terdapat periode akademik yang masih digunakan pada jadwal atau pengambilan dan tidak dapat dihapus'
+      );
+    }
+
+    const jumlahTerhapus = await periodeModel.hapusByIds(idAda, koneksi);
+    return { jumlah_terhapus: jumlahTerhapus };
+  });
+};
+
 module.exports = {
   daftarMatakuliah,
   tambahMatakuliah,
   ubahMatakuliah,
   hapusMatakuliah,
+  hapusBanyakMatakuliah,
   daftarPeriode,
   tambahPeriode,
   ubahPeriode,
-  hapusPeriode
+  hapusPeriode,
+  hapusBanyakPeriode
 };

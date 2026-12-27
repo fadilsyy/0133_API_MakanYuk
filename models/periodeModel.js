@@ -24,14 +24,24 @@ const daftarPeriode = async (q = '', koneksi = pool) => {
 
   const where = kondisi.length > 0 ? `WHERE ${kondisi.join(' AND ')}` : '';
   const [baris] = await koneksi.query(
-    `SELECT periode_id, tahun_ajaran, semester
+    `SELECT
+      periode_id,
+      tahun_ajaran,
+      semester,
+      CASE WHEN (
+        EXISTS (SELECT 1 FROM penugasan pn WHERE pn.periode_id = periode_akademik.periode_id)
+        OR EXISTS (SELECT 1 FROM pengambilan_harian pg WHERE pg.periode_id = periode_akademik.periode_id)
+      ) THEN 0 ELSE 1 END AS boleh_hapus
      FROM periode_akademik
      ${where}
      ORDER BY tahun_ajaran DESC, FIELD(semester, 'Genap', 'Ganjil') ASC`,
     parameter
   );
 
-  return baris;
+  return baris.map((item) => ({
+    ...item,
+    boleh_hapus: Boolean(item.boleh_hapus)
+  }));
 };
 
 const cariById = async (periodeId, koneksi = pool) => {
@@ -106,6 +116,56 @@ const hapusPeriode = async (periodeId, koneksi = pool) => {
   return hasil.affectedRows;
 };
 
+const daftarByIds = async (daftarId, koneksi = pool) => {
+  if (daftarId.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    'SELECT periode_id, tahun_ajaran, semester FROM periode_akademik WHERE periode_id IN (?)',
+    [daftarId]
+  );
+
+  return baris;
+};
+
+const daftarIdDipakai = async (daftarId, koneksi = pool) => {
+  if (daftarId.length === 0) {
+    return [];
+  }
+
+  const [[barisPenugasan], [barisPengambilan]] = await Promise.all([
+    koneksi.query(
+      'SELECT DISTINCT periode_id FROM penugasan WHERE periode_id IN (?)',
+      [daftarId]
+    ),
+    koneksi.query(
+      'SELECT DISTINCT periode_id FROM pengambilan_harian WHERE periode_id IN (?)',
+      [daftarId]
+    )
+  ]);
+
+  return [
+    ...new Set([
+      ...barisPenugasan.map((item) => item.periode_id),
+      ...barisPengambilan.map((item) => item.periode_id)
+    ])
+  ];
+};
+
+const hapusByIds = async (daftarId, koneksi = pool) => {
+  if (daftarId.length === 0) {
+    return 0;
+  }
+
+  const [hasil] = await koneksi.query(
+    'DELETE FROM periode_akademik WHERE periode_id IN (?)',
+    [daftarId]
+  );
+
+  return hasil.affectedRows;
+};
+
 module.exports = {
   ambilPeriodeAktif,
   daftarPeriode,
@@ -115,5 +175,8 @@ module.exports = {
   tambahPeriode,
   ubahPeriode,
   dipakaiDiTransaksi,
-  hapusPeriode
+  hapusPeriode,
+  daftarByIds,
+  daftarIdDipakai,
+  hapusByIds
 };

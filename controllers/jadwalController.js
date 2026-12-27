@@ -11,6 +11,11 @@ const daftarJadwal = async (req, res) => {
   return sukses(res, 200, 'Daftar jadwal berhasil diambil', data);
 };
 
+const detailJadwalPengguna = async (req, res) => {
+  const data = await jadwalService.detailJadwalPengguna(req.params.uname, req.query);
+  return sukses(res, 200, 'Detail jadwal berhasil diambil', data);
+};
+
 const tambahJadwal = async (req, res) => {
   const data = await jadwalService.tambahJadwal(req.body);
   return sukses(res, 201, 'Jadwal berhasil ditambahkan', data);
@@ -36,6 +41,11 @@ const hapusJadwal = async (req, res) => {
   return sukses(res, 200, 'Jadwal berhasil dihapus');
 };
 
+const hapusBanyakJadwal = async (req, res) => {
+  const data = await jadwalService.hapusBanyakJadwal(req.body);
+  return sukses(res, 200, `${data.jumlah_terhapus} jadwal berhasil dihapus`, data);
+};
+
 const ringkasanHariIni = async (req, res) => {
   const data = await jadwalService.ringkasanHariIni();
   return sukses(res, 200, 'Ringkasan hari ini berhasil diambil', data);
@@ -49,9 +59,11 @@ const monitoringPengambilan = async (req, res) => {
 module.exports = {
   daftarMatakuliah,
   daftarJadwal,
+  detailJadwalPengguna,
   tambahJadwal,
   ubahJadwal,
   hapusJadwal,
+  hapusBanyakJadwal,
   ringkasanHariIni,
   monitoringPengambilan
 };

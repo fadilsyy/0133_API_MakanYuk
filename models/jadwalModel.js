@@ -175,6 +175,18 @@ const hapusByIds = async (daftarId, koneksi = pool) => {
   return hasil.affectedRows;
 };
 
+const daftarByIds = async (daftarId, koneksi = pool) => {
+  if (daftarId.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    'SELECT penugasan_id, created_at FROM penugasan WHERE penugasan_id IN (?)',
+    [daftarId]
+  );
+  return baris;
+};
+
 const hitungRingkasanHariIni = async ({ hari, periodeId }, koneksi = pool) => {
   const [baris] = await koneksi.query(
     `SELECT COUNT(DISTINCT pn.person_id) AS jumlah
@@ -226,6 +238,7 @@ module.exports = {
   daftarTargetHapus,
   adaTransaksiBaruByPersonId,
   ubahJadwal,
+  daftarByIds,
   hapusByIds,
   hitungRingkasanHariIni,
   daftarHariMengajar,

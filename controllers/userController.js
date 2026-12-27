@@ -7,6 +7,11 @@ const daftarAdmin = async (req, res) => {
   return sukses(res, 200, 'Daftar admin berhasil diambil', data);
 };
 
+const detailAdmin = async (req, res) => {
+  const data = await userService.detailAdmin(req.params.uname);
+  return sukses(res, 200, 'Detail admin berhasil diambil', data);
+};
+
 const tambahAdmin = async (req, res) => {
   const data = await userService.tambahAdmin(req.body);
   return sukses(res, 201, 'Admin berhasil ditambahkan', data);
@@ -20,6 +25,11 @@ const ubahAdmin = async (req, res) => {
 const hapusAdmin = async (req, res) => {
   await userService.hapusAdmin(req.params.uname);
   return sukses(res, 200, 'Admin berhasil dihapus');
+};
+
+const hapusBanyakAdmin = async (req, res) => {
+  const data = await userService.hapusBanyakAdmin(req.body);
+  return sukses(res, 200, `${data.jumlah_terhapus} admin berhasil dihapus`, data);
 };
 
 const resetPasswordAdmin = async (req, res) => {
@@ -48,6 +58,10 @@ const buatHandlerAnggota = (jenis) => {
       await userService.hapusAnggota(jenis, req.params.uname);
       return sukses(res, 200, `${label} berhasil dihapus`);
     },
+    hapusBanyak: async (req, res) => {
+      const data = await userService.hapusBanyakAnggota(jenis, req.body);
+      return sukses(res, 200, `${data.jumlah_terhapus} ${labelKecil} berhasil dihapus`, data);
+    },
     resetPassword: async (req, res) => {
       await userService.resetPasswordAnggota(jenis, req.params.uname, req.body);
       return sukses(res, 200, `Password ${labelKecil} berhasil direset`);
@@ -70,9 +84,11 @@ const gantiPasswordSaya = async (req, res) => {
 
 module.exports = {
   daftarAdmin,
+  detailAdmin,
   tambahAdmin,
   ubahAdmin,
   hapusAdmin,
+  hapusBanyakAdmin,
   resetPasswordAdmin,
   asisten,
   instruktur,
