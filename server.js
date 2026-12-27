@@ -19,6 +19,7 @@ const userRoutes = require('./routes/userRoutes');
 const jadwalRoutes = require('./routes/jadwalRoutes');
 const logRoutes = require('./routes/logRoutes');
 const qrRoutes = require('./routes/qrRoutes');
+const masterRoutes = require('./routes/masterRoutes');
 
 let port;
 try {
@@ -45,6 +46,7 @@ app.use('/api/v1', userRoutes);
 app.use('/api/v1', jadwalRoutes);
 app.use('/api/v1', logRoutes);
 app.use('/api/v1', qrRoutes);
+app.use('/api/v1', masterRoutes);
 
 app.use(ruteTidakDitemukan);
 app.use(penanganError);

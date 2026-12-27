@@ -3,10 +3,12 @@ const personModel = require('../models/personModel');
 const periodeModel = require('../models/periodeModel');
 const matakuliahModel = require('../models/matakuliahModel');
 const jadwalModel = require('../models/jadwalModel');
+const pengambilanModel = require('../models/pengambilanModel');
 const AppError = require('../utils/appError');
 const { petakanPeranPublik } = require('../utils/peran');
 const {
   namaHariWIB,
+  tanggalHariIniWIB,
   waktuSekarangWIB,
   sudahBerusiaDuaBelasBulan
 } = require('../utils/waktu');
@@ -353,30 +355,73 @@ const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
 
 const ringkasanHariIni = async () => {
   const hari = namaHariWIB();
-
-  if (hari === 'Minggu') {
-    return {
-      hari: 'Minggu',
-      jumlah_makan_siang: 0
-    };
-  }
-
+  const tanggal = tanggalHariIniWIB();
   const periodeAktif = await periodeModel.ambilPeriodeAktif();
-  if (!periodeAktif) {
+
+  if (hari === 'Minggu' || !periodeAktif) {
     return {
       hari,
-      jumlah_makan_siang: 0
+      tanggal,
+      jumlah_makan_siang: 0,
+      sudah_mengambil: 0,
+      belum_mengambil: 0,
+      periode_id: periodeAktif ? periodeAktif.periode_id : null,
+      tahun_ajaran: periodeAktif ? periodeAktif.tahun_ajaran : null,
+      semester: periodeAktif ? periodeAktif.semester : null
     };
   }
 
-  const jumlahMakanSiang = await jadwalModel.hitungRingkasanHariIni({
-    hari,
-    periodeId: periodeAktif.periode_id
-  });
+  const [jumlahMakanSiang, sudahMengambil] = await Promise.all([
+    jadwalModel.hitungRingkasanHariIni({
+      hari,
+      periodeId: periodeAktif.periode_id
+    }),
+    pengambilanModel.hitungSudahMengambilPadaTanggal(tanggal, periodeAktif.periode_id)
+  ]);
 
   return {
     hari,
-    jumlah_makan_siang: jumlahMakanSiang
+    tanggal,
+    jumlah_makan_siang: jumlahMakanSiang,
+    sudah_mengambil: sudahMengambil,
+    belum_mengambil: Math.max(jumlahMakanSiang - sudahMengambil, 0),
+    periode_id: periodeAktif.periode_id,
+    tahun_ajaran: periodeAktif.tahun_ajaran,
+    semester: periodeAktif.semester
+  };
+};
+
+const monitoringPengambilanHariIni = async () => {
+  const hari = namaHariWIB();
+  const tanggal = tanggalHariIniWIB();
+  const periodeAktif = await periodeModel.ambilPeriodeAktif();
+
+  if (hari === 'Minggu' || !periodeAktif) {
+    return {
+      hari,
+      tanggal,
+      jumlah_makan_siang: 0,
+      sudah_mengambil: 0,
+      belum_mengambil: 0,
+      daftar: []
+    };
+  }
+
+  const daftar = await pengambilanModel.daftarMonitoringHarian({
+    hari,
+    tanggal,
+    periodeId: periodeAktif.periode_id
+  });
+  const jumlahMakanSiang = daftar.length;
+  const sudahMengambil = daftar.filter((item) => item.sudah_mengambil).length;
+
+  return {
+    hari,
+    tanggal,
+    jumlah_makan_siang: jumlahMakanSiang,
+    sudah_mengambil: sudahMengambil,
+    belum_mengambil: Math.max(jumlahMakanSiang - sudahMengambil, 0),
+    daftar
   };
 };
 
@@ -386,5 +431,6 @@ module.exports = {
   tambahJadwal,
   ubahJadwal,
   hapusJadwal,
-  ringkasanHariIni
+  ringkasanHariIni,
+  monitoringPengambilanHariIni
 };

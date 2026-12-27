@@ -66,7 +66,8 @@ const daftarAdmin = async (q, koneksi = pool) => {
       nama AS nama_admin,
       no_tlpn,
       alamat,
-      jenis_personel AS peran
+      jenis_personel AS peran,
+      status
      FROM person
      WHERE ${kondisi.join(' AND ')}
      ORDER BY nama ASC`,
@@ -209,12 +210,12 @@ const tambahPerson = async (
   );
 };
 
-const ubahAdmin = async (personId, { nama, noTlpn, alamat }, koneksi = pool) => {
+const ubahAdmin = async (personId, { nama, noTlpn, alamat, status }, koneksi = pool) => {
   const [hasil] = await koneksi.query(
     `UPDATE person
-     SET nama = ?, no_tlpn = ?, alamat = ?
+     SET nama = ?, no_tlpn = ?, alamat = ?, status = ?
      WHERE person_id = ? AND jenis_personel = ?`,
-    [nama, noTlpn, alamat, personId, 'Admin']
+    [nama, noTlpn, alamat, status, personId, 'Admin']
   );
 
   return hasil.affectedRows;

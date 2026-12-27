@@ -192,6 +192,23 @@ const validasiKodeMk = (nilai, label = 'Kode mata kuliah') => {
   return null;
 };
 
+const validasiNamaMatakuliah = (nilai, label = 'Nama mata kuliah') => {
+  const bersih = bersihkanTeks(nilai);
+  const pesanDasar =
+    wajibIsi(bersih, label) ||
+    panjangMinimal(bersih, 2, label) ||
+    panjangMaksimal(bersih, 100, label);
+  if (pesanDasar) {
+    return pesanDasar;
+  }
+
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .,&()/+-]{1,99}$/u.test(bersih) || /--|\/\*|\*\//.test(bersih)) {
+    return `${label} memuat karakter yang tidak diizinkan`;
+  }
+
+  return null;
+};
+
 const validasiPeriodeId = (nilai) => {
   const teks = bersihkanTeks(nilai);
   if (!teks) {
@@ -330,6 +347,7 @@ module.exports = {
   validasiStatus,
   validasiHari,
   validasiKodeMk,
+  validasiNamaMatakuliah,
   validasiPeriodeId,
   validasiSemester,
   validasiTahunAjaran,

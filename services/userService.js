@@ -109,7 +109,8 @@ const tambahAdmin = async (tubuh = {}) => {
     nama_admin: namaAdmin,
     no_tlpn: noTlpn,
     alamat,
-    peran: 'Admin'
+    peran: 'Admin',
+    status: 'Aktif'
   };
 };
 
@@ -122,13 +123,22 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
   const namaAdmin = ambilTeks(tubuh.nama_admin);
   const noTlpn = ambilTeks(tubuh.no_tlpn);
   const alamat = ambilTeks(tubuh.alamat);
+  const statusInput =
+    tubuh.status !== undefined && tubuh.status !== null
+      ? ambilTeks(tubuh.status)
+      : '';
 
   validasiAtauLempar({
     nama_admin: validasiNama(namaAdmin, 'Nama admin'),
     no_tlpn: validasiNoTlpn(noTlpn),
-    alamat: validasiAlamat(alamat)
+    alamat: validasiAlamat(alamat),
+    status:
+      tubuh.status !== undefined && tubuh.status !== null && statusInput === ''
+        ? 'Status harus bernilai Aktif atau Nonaktif'
+        : validasiStatus(statusInput)
   });
 
+  const statusFinal = statusInput || adminAda.status;
   if (noTlpn !== adminAda.no_tlpn) {
     const teleponBentrok = await personModel.cekNoTlpnAda(noTlpn, adminAda.person_id);
     if (teleponBentrok) {
@@ -142,7 +152,8 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
     await personModel.ubahAdmin(adminAda.person_id, {
       nama: namaAdmin,
       noTlpn,
-      alamat
+      alamat,
+      status: statusFinal
     });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
@@ -160,7 +171,8 @@ const ubahAdmin = async (unameInput, tubuh = {}) => {
     nama_admin: namaAdmin,
     no_tlpn: noTlpn,
     alamat,
-    peran: 'Admin'
+    peran: 'Admin',
+    status: statusFinal
   };
 };
 

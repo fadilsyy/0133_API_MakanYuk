@@ -32,6 +32,46 @@ const catatPengambilan = async (
   );
 };
 
+const hitungSudahMengambilPadaTanggal = async (tanggal, periodeId, koneksi = pool) => {
+  const [baris] = await koneksi.query(
+    `SELECT COUNT(DISTINCT pg.person_id) AS jumlah
+     FROM pengambilan_harian pg
+     INNER JOIN person p ON p.person_id = pg.person_id
+     WHERE pg.tanggal = ? AND pg.periode_id = ? AND p.status = ?`,
+    [tanggal, periodeId, 'Aktif']
+  );
+
+  return Number(baris[0]?.jumlah || 0);
+};
+
+const daftarMonitoringHarian = async ({ hari, tanggal, periodeId }, koneksi = pool) => {
+  const [baris] = await koneksi.query(
+    `SELECT
+      p.person_id,
+      p.uname,
+      p.nama,
+      CASE WHEN p.jenis_personel = 'Asisten Dosen' THEN 'Asisten' ELSE p.jenis_personel END AS jenis,
+      CASE WHEN pg.pengambilan_id IS NOT NULL THEN 1 ELSE 0 END AS sudah_mengambil,
+      pg.waktu_ambil,
+      pg.pengambilan_id
+     FROM (
+       SELECT DISTINCT pn.person_id
+       FROM penugasan pn
+       WHERE pn.hari = ? AND pn.periode_id = ?
+     ) j
+     INNER JOIN person p ON p.person_id = j.person_id AND p.status = 'Aktif'
+     LEFT JOIN pengambilan_harian pg
+       ON pg.person_id = p.person_id AND pg.tanggal = ?
+     ORDER BY sudah_mengambil ASC, p.nama ASC`,
+    [hari, periodeId, tanggal]
+  );
+
+  return baris.map((item) => ({
+    ...item,
+    sudah_mengambil: Boolean(item.sudah_mengambil)
+  }));
+};
+
 const adaTransaksiBaruByPersonId = async (
   personId,
   batasTanggalDuaBelasBulan,
@@ -58,6 +98,8 @@ module.exports = {
   sudahMengambilPadaTanggal,
   ambilNomorIdBerikutnya,
   catatPengambilan,
+  hitungSudahMengambilPadaTanggal,
+  daftarMonitoringHarian,
   adaTransaksiBaruByPersonId,
   hapusByPersonId
 };
