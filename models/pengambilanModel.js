@@ -12,6 +12,26 @@ const sudahMengambilPadaTanggal = async (personId, tanggal, koneksi = pool) => {
   return baris.length > 0;
 };
 
+const ambilNomorIdBerikutnya = async (koneksi) => {
+  const [barisMaks] = await koneksi.query(
+    'SELECT MAX(CAST(SUBSTRING(pengambilan_id, 4) AS UNSIGNED)) AS maks_id FROM pengambilan_harian FOR UPDATE'
+  );
+
+  return Number(barisMaks[0]?.maks_id || 0) + 1;
+};
+
+const catatPengambilan = async (
+  { pengambilanId, personId, periodeId, tanggal, waktuAmbil },
+  koneksi
+) => {
+  await koneksi.query(
+    `INSERT INTO pengambilan_harian (
+      pengambilan_id, person_id, periode_id, tanggal, waktu_ambil
+    ) VALUES (?, ?, ?, ?, ?)`,
+    [pengambilanId, personId, periodeId, tanggal, waktuAmbil]
+  );
+};
+
 const adaTransaksiBaruByPersonId = async (
   personId,
   batasTanggalDuaBelasBulan,
@@ -36,6 +56,8 @@ const hapusByPersonId = async (personId, koneksi = pool) => {
 
 module.exports = {
   sudahMengambilPadaTanggal,
+  ambilNomorIdBerikutnya,
+  catatPengambilan,
   adaTransaksiBaruByPersonId,
   hapusByPersonId
 };

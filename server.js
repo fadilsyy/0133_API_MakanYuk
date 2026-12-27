@@ -9,11 +9,16 @@ const { sukses } = require('./utils/respons');
 const { waktuSekarangWIB } = require('./utils/waktu');
 const { ruteTidakDitemukan, penanganError } = require('./middleware/errorHandler');
 const { mulaiHapusLogLama, hentikanHapusLogLama } = require('./jobs/hapusLogLama');
+const {
+  mulaiPenandaQrHarian,
+  hentikanPenandaQrHarian
+} = require('./jobs/qrHarian');
 
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const jadwalRoutes = require('./routes/jadwalRoutes');
 const logRoutes = require('./routes/logRoutes');
+const qrRoutes = require('./routes/qrRoutes');
 
 let port;
 try {
@@ -39,11 +44,13 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1', userRoutes);
 app.use('/api/v1', jadwalRoutes);
 app.use('/api/v1', logRoutes);
+app.use('/api/v1', qrRoutes);
 
 app.use(ruteTidakDitemukan);
 app.use(penanganError);
 
 mulaiHapusLogLama();
+mulaiPenandaQrHarian();
 
 const server = app.listen(port, '0.0.0.0', () => {
   console.log(`Server MakanYuk API berjalan di http://0.0.0.0:${port}`);
@@ -52,6 +59,7 @@ const server = app.listen(port, '0.0.0.0', () => {
 const tutupServer = (sinyal) => {
   console.log(`Menerima ${sinyal}, menutup server...`);
   hentikanHapusLogLama();
+  hentikanPenandaQrHarian();
 
   server.close(async () => {
     try {

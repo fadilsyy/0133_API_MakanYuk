@@ -37,7 +37,8 @@ const periksaEnvServer = () => {
     'JWT_SECRET',
     'JWT_REFRESH_SECRET',
     'JWT_ACCESS_EXPIRES',
-    'JWT_REFRESH_EXPIRES'
+    'JWT_REFRESH_EXPIRES',
+    'QR_HMAC_SECRET'
   ]);
 
   if (process.env.DB_PASSWORD === undefined) {

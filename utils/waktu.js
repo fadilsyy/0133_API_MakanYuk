@@ -1,6 +1,8 @@
 // Utilitas waktu WIB (UTC+7 eksplisit, tidak bergantung zona waktu mesin)
 
 const OFFSET_WIB_MS = 7 * 60 * 60 * 1000;
+const SATU_HARI_MS = 24 * 60 * 60 * 1000;
+const JAM_MULAI_QR_WIB = 7;
 const DAFTAR_NAMA_HARI = [
   'Minggu',
   'Senin',
@@ -121,6 +123,63 @@ const sudahBerusiaDuaBelasBulan = (teksWaktuWIB, referensi = new Date()) => {
   return waktu.getTime() <= batas.getTime();
 };
 
+const formatTanggalUTC = (tanggal) => {
+  const tahun = tanggal.getUTCFullYear();
+  const bulan = padDua(tanggal.getUTCMonth() + 1);
+  const hari = padDua(tanggal.getUTCDate());
+  return `${tahun}-${bulan}-${hari}`;
+};
+
+const ambilJendelaQrAktifWIB = (referensi = new Date()) => {
+  const wib = keObjekWIB(referensi);
+  let dasarUtcMs = Date.UTC(
+    wib.getUTCFullYear(),
+    wib.getUTCMonth(),
+    wib.getUTCDate()
+  );
+
+  // Sebelum pukul 07.00 WIB, QR yang masih berlaku adalah milik hari sebelumnya
+  if (wib.getUTCHours() < JAM_MULAI_QR_WIB) {
+    dasarUtcMs -= SATU_HARI_MS;
+  }
+
+  const objekAktif = new Date(dasarUtcMs);
+  const hari = DAFTAR_NAMA_HARI[objekAktif.getUTCDay()];
+  if (hari === 'Minggu') {
+    return null;
+  }
+
+  const objekEsok = new Date(dasarUtcMs + SATU_HARI_MS);
+  const tanggal = formatTanggalUTC(objekAktif);
+  const tanggalEsok = formatTanggalUTC(objekEsok);
+
+  return {
+    tanggal,
+    hari,
+    dibuat_pada: `${tanggal} 07:00:00`,
+    berlaku_hingga: `${tanggalEsok} 07:00:00`
+  };
+};
+
+const msMenujuJamTujuhBerikutnyaWIB = (referensi = new Date()) => {
+  const wib = keObjekWIB(referensi);
+  let targetWibMs = Date.UTC(
+    wib.getUTCFullYear(),
+    wib.getUTCMonth(),
+    wib.getUTCDate(),
+    JAM_MULAI_QR_WIB,
+    0,
+    0,
+    0
+  );
+
+  if (targetWibMs <= wib.getTime()) {
+    targetWibMs += SATU_HARI_MS;
+  }
+
+  return Math.max(targetWibMs - wib.getTime(), 1000);
+};
+
 module.exports = {
   formatWaktuWIB,
   waktuSekarangWIB,
@@ -130,5 +189,7 @@ module.exports = {
   batasBulanLaluWIB,
   batasDuaBelasBulanLaluWIB,
   batasDuaPuluhEmpatBulanLaluWIB,
-  sudahBerusiaDuaBelasBulan
+  sudahBerusiaDuaBelasBulan,
+  ambilJendelaQrAktifWIB,
+  msMenujuJamTujuhBerikutnyaWIB
 };
