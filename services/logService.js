@@ -1,18 +1,12 @@
-const personModel = require('../models/personModel');
 const logModel = require('../models/logModel');
 const AppError = require('../utils/appError');
 const {
   batasBulanLaluWIB,
+  batasDuaBelasBulanLaluWIB,
   batasDuaPuluhEmpatBulanLaluWIB,
   sudahBerusiaDuaBelasBulan
 } = require('../utils/waktu');
-const {
-  ambilTeks,
-  validasiUname,
-  validasiWaktuKirim,
-  validasiKeterangan,
-  validasiAtauLempar
-} = require('../utils/validasi');
+const { ambilTeks } = require('../utils/validasi');
 
 const parseIdPositif = (nilai) => {
   const teks = ambilTeks(nilai);
@@ -27,90 +21,34 @@ const parseIdPositif = (nilai) => {
 const daftarLog = async (query = {}) => {
   const { bulan } = query;
   let batasWaktu = null;
+  let batasMaksWaktu = null;
 
   if (bulan !== undefined && bulan !== '') {
     const teksBulan = typeof bulan === 'string' ? bulan.trim() : '';
-    const angkaBulan = /^\d+$/.test(teksBulan) ? Number(teksBulan) : 0;
-    if (angkaBulan < 1 || angkaBulan > 24) {
-      throw new AppError(400, 'Data tidak valid', {
-        bulan: 'Parameter bulan harus berupa angka antara 1 sampai 24'
-      });
+    if (teksBulan === 'lebih_12') {
+      batasMaksWaktu = batasDuaBelasBulanLaluWIB();
+    } else {
+      const angkaBulan = /^\d+$/.test(teksBulan) ? Number(teksBulan) : 0;
+      if (angkaBulan < 1 || angkaBulan > 12) {
+        throw new AppError(400, 'Data tidak valid', {
+          bulan: 'Parameter bulan harus berupa angka 1 sampai 12 atau lebih_12'
+        });
+      }
+
+      batasWaktu = batasBulanLaluWIB(angkaBulan);
     }
-
-    batasWaktu = batasBulanLaluWIB(angkaBulan);
   }
 
-  return logModel.daftarLog({ batasWaktu, q: ambilTeks(query.q) });
-};
-
-const tambahLog = async (tubuh = {}) => {
-  const uname = ambilTeks(tubuh.uname);
-  const waktuKirim = ambilTeks(tubuh.waktu_kirim);
-  const hasilKet = validasiKeterangan(tubuh.keterangan);
-
-  validasiAtauLempar({
-    uname: validasiUname(uname),
-    waktu_kirim: validasiWaktuKirim(waktuKirim),
-    keterangan: hasilKet.pesan
+  const daftar = await logModel.daftarLog({
+    batasWaktu,
+    batasMaksWaktu,
+    q: ambilTeks(query.q)
   });
 
-  const anggota = await personModel.cariPenerimaByUname(uname);
-  if (!anggota) {
-    throw new AppError(400, 'Data tidak valid', {
-      uname: 'Uname bukan Asisten atau Instruktur yang terdaftar'
-    });
-  }
-
-  if (anggota.status !== 'Aktif') {
-    throw new AppError(400, 'Data tidak valid', {
-      uname: 'Akun Asisten atau Instruktur tidak aktif'
-    });
-  }
-
-  const idLog = await logModel.tambahLog({
-    personId: anggota.person_id,
-    waktuKirim,
-    keterangan: hasilKet.nilai
-  });
-
-  return {
-    id_log: idLog,
-    person_id: anggota.person_id,
-    uname: anggota.uname,
-    nama: anggota.nama,
-    waktu_kirim: waktuKirim,
-    keterangan: hasilKet.nilai
-  };
-};
-
-const ubahLog = async (idInput, tubuh = {}) => {
-  const idLog = parseIdPositif(idInput);
-  if (!idLog) {
-    throw new AppError(404, 'Log broadcast tidak ditemukan');
-  }
-
-  const logAda = await logModel.cariDetailById(idLog);
-  if (!logAda) {
-    throw new AppError(404, 'Log broadcast tidak ditemukan');
-  }
-
-  const hasilKet = validasiKeterangan(tubuh.keterangan);
-  if (hasilKet.pesan) {
-    throw new AppError(400, 'Data tidak valid', {
-      keterangan: hasilKet.pesan
-    });
-  }
-
-  await logModel.ubahKeterangan(idLog, hasilKet.nilai);
-
-  return {
-    id_log: logAda.id_log,
-    person_id: logAda.person_id,
-    uname: logAda.uname,
-    nama: logAda.nama,
-    waktu_kirim: logAda.waktu_kirim,
-    keterangan: hasilKet.nilai
-  };
+  return daftar.map((item) => ({
+    ...item,
+    boleh_hapus: sudahBerusiaDuaBelasBulan(item.waktu_kirim)
+  }));
 };
 
 const hapusLog = async (idInput) => {
@@ -139,8 +77,6 @@ const hapusLogLamaOtomatis = async () => {
 
 module.exports = {
   daftarLog,
-  tambahLog,
-  ubahLog,
   hapusLog,
   hapusLogLamaOtomatis
 };

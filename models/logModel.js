@@ -11,7 +11,7 @@ const EKSPRESI_HARI_SQL = `CASE DAYOFWEEK(l.waktu_kirim)
   WHEN 7 THEN 'Sabtu'
 END`;
 
-const daftarLog = async ({ batasWaktu, q }, koneksi = pool) => {
+const daftarLog = async ({ batasWaktu, batasMaksWaktu, q }, koneksi = pool) => {
   let sql = `SELECT
       l.id_log,
       l.person_id,
@@ -28,6 +28,11 @@ const daftarLog = async ({ batasWaktu, q }, koneksi = pool) => {
   if (batasWaktu) {
     kondisi.push('l.waktu_kirim >= ?');
     parameter.push(batasWaktu);
+  }
+
+  if (batasMaksWaktu) {
+    kondisi.push('l.waktu_kirim <= ?');
+    parameter.push(batasMaksWaktu);
   }
 
   if (q) {
