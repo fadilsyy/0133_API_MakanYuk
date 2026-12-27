@@ -1,7 +1,11 @@
 const pool = require('../config/db');
 const { buatPolaLike } = require('../utils/validasi');
+const {
+  bacaPeriodeAktifId,
+  simpanPeriodeAktifId
+} = require('../utils/periodeAktifStore');
 
-const ambilPeriodeAktif = async (koneksi = pool) => {
+const ambilPeriodeTerbaru = async (koneksi = pool) => {
   const [baris] = await koneksi.query(
     `SELECT periode_id, tahun_ajaran, semester
      FROM periode_akademik
@@ -10,6 +14,29 @@ const ambilPeriodeAktif = async (koneksi = pool) => {
   );
 
   return baris.length > 0 ? baris[0] : null;
+};
+
+const ambilPeriodeAktif = async (koneksi = pool) => {
+  const idTersimpan = bacaPeriodeAktifId();
+  if (idTersimpan) {
+    const ditemukan = await cariById(idTersimpan, koneksi);
+    if (ditemukan) {
+      return ditemukan;
+    }
+  }
+
+  const terbaru = await ambilPeriodeTerbaru(koneksi);
+  if (!terbaru) {
+    return null;
+  }
+
+  try {
+    simpanPeriodeAktifId(terbaru.periode_id);
+  } catch (err) {
+    console.error('[periodeAktif] Gagal menyimpan fallback periode aktif:', err.message);
+  }
+
+  return terbaru;
 };
 
 const daftarPeriode = async (q = '', koneksi = pool) => {

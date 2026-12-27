@@ -41,6 +41,11 @@ const ubahPeriode = async (req, res) => {
   return sukses(res, 200, 'Periode akademik berhasil diperbarui', data);
 };
 
+const aktifkanPeriode = async (req, res) => {
+  const data = await masterService.aktifkanPeriode(req.params.periode_id);
+  return sukses(res, 200, 'Periode akademik berhasil diaktifkan', data);
+};
+
 const hapusPeriode = async (req, res) => {
   await masterService.hapusPeriode(req.params.periode_id);
   return sukses(res, 200, 'Periode akademik berhasil dihapus');
@@ -60,6 +65,7 @@ module.exports = {
   daftarPeriode,
   tambahPeriode,
   ubahPeriode,
+  aktifkanPeriode,
   hapusPeriode,
   hapusBanyakPeriode
 };

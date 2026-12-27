@@ -10,6 +10,7 @@ const {
   daftarPeriode,
   tambahPeriode,
   ubahPeriode,
+  aktifkanPeriode,
   hapusPeriode,
   hapusBanyakPeriode
 } = require('../controllers/masterController');
@@ -26,6 +27,7 @@ router.delete('/matakuliah/:kode_mk', ...aksesPengelola, hapusMatakuliah);
 router.get('/periode', ...aksesPengelola, daftarPeriode);
 router.post('/periode', ...aksesPengelola, tambahPeriode);
 router.post('/periode/hapus-banyak', ...aksesPengelola, hapusBanyakPeriode);
+router.put('/periode/:periode_id/aktifkan', ...aksesPengelola, aktifkanPeriode);
 router.put('/periode/:periode_id', ...aksesPengelola, ubahPeriode);
 router.delete('/periode/:periode_id', ...aksesPengelola, hapusPeriode);
 

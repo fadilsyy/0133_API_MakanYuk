@@ -2,6 +2,7 @@ const { denganTransaksi } = require('../config/db');
 const matakuliahModel = require('../models/matakuliahModel');
 const periodeModel = require('../models/periodeModel');
 const AppError = require('../utils/appError');
+const { simpanPeriodeAktifId } = require('../utils/periodeAktifStore');
 const {
   ambilTeks,
   wajibIsi,
@@ -137,6 +138,18 @@ const hapusBanyakMatakuliah = async (tubuh = {}) => {
   });
 };
 
+const ambilBooleanOpsional = (nilai, namaField) => {
+  if (nilai === undefined || nilai === null) {
+    return false;
+  }
+  if (typeof nilai === 'boolean') {
+    return nilai;
+  }
+  throw new AppError(400, 'Data tidak valid', {
+    [namaField]: 'Nilai harus berupa boolean'
+  });
+};
+
 const daftarPeriode = async (qInput) => {
   const [daftar, aktif] = await Promise.all([
     periodeModel.daftarPeriode(ambilTeks(qInput)),
@@ -146,13 +159,15 @@ const daftarPeriode = async (qInput) => {
 
   return daftar.map((item) => ({
     ...item,
-    aktif: item.periode_id === idAktif
+    aktif: item.periode_id === idAktif,
+    boleh_hapus: Boolean(item.boleh_hapus) && item.periode_id !== idAktif
   }));
 };
 
 const tambahPeriode = async (tubuh = {}) => {
   const tahunAjaran = ambilTeks(tubuh.tahun_ajaran);
   const semester = ambilTeks(tubuh.semester);
+  const jadikanAktif = ambilBooleanOpsional(tubuh.jadikan_aktif, 'jadikan_aktif');
 
   validasiAtauLempar({
     tahun_ajaran: wajibIsi(tahunAjaran, 'Tahun ajaran') || validasiTahunAjaran(tahunAjaran),
@@ -165,6 +180,9 @@ const tambahPeriode = async (tubuh = {}) => {
       semester: 'Periode akademik untuk tahun ajaran dan semester tersebut sudah ada'
     });
   }
+
+  // Kunci periode aktif sebelumnya ke JSON sebelum periode baru ditambahkan
+  const aktifSebelum = await periodeModel.ambilPeriodeAktif();
 
   let periodeId;
   try {
@@ -188,13 +206,18 @@ const tambahPeriode = async (tubuh = {}) => {
     throw err;
   }
 
+  if (jadikanAktif || !aktifSebelum) {
+    simpanPeriodeAktifId(periodeId);
+  }
+
   const aktif = await periodeModel.ambilPeriodeAktif();
+  const sedangAktif = aktif ? aktif.periode_id === periodeId : false;
   return {
     periode_id: periodeId,
     tahun_ajaran: tahunAjaran,
     semester,
-    aktif: aktif ? aktif.periode_id === periodeId : false,
-    boleh_hapus: true
+    aktif: sedangAktif,
+    boleh_hapus: !sedangAktif
   };
 };
 
@@ -207,6 +230,7 @@ const ubahPeriode = async (periodeIdInput, tubuh = {}) => {
 
   const tahunAjaran = ambilTeks(tubuh.tahun_ajaran);
   const semester = ambilTeks(tubuh.semester);
+  const jadikanAktif = ambilBooleanOpsional(tubuh.jadikan_aktif, 'jadikan_aktif');
 
   validasiAtauLempar({
     tahun_ajaran: wajibIsi(tahunAjaran, 'Tahun ajaran') || validasiTahunAjaran(tahunAjaran),
@@ -233,12 +257,39 @@ const ubahPeriode = async (periodeIdInput, tubuh = {}) => {
     throw err;
   }
 
-  const aktif = await periodeModel.ambilPeriodeAktif();
+  if (jadikanAktif === true) {
+    simpanPeriodeAktifId(ada.periode_id);
+  }
+
+  const [aktif, dipakai] = await Promise.all([
+    periodeModel.ambilPeriodeAktif(),
+    periodeModel.dipakaiDiTransaksi(ada.periode_id)
+  ]);
+  const sedangAktif = aktif ? aktif.periode_id === ada.periode_id : false;
   return {
     periode_id: ada.periode_id,
     tahun_ajaran: tahunAjaran,
     semester,
-    aktif: aktif ? aktif.periode_id === ada.periode_id : false
+    aktif: sedangAktif,
+    boleh_hapus: !dipakai && !sedangAktif
+  };
+};
+
+const aktifkanPeriode = async (periodeIdInput) => {
+  const periodeId = ambilTeks(periodeIdInput);
+  const ada = await periodeModel.cariById(periodeId);
+  if (!ada) {
+    throw new AppError(404, 'Periode akademik tidak ditemukan');
+  }
+
+  simpanPeriodeAktifId(ada.periode_id);
+
+  return {
+    periode_id: ada.periode_id,
+    tahun_ajaran: ada.tahun_ajaran,
+    semester: ada.semester,
+    aktif: true,
+    boleh_hapus: false
   };
 };
 
@@ -247,6 +298,14 @@ const hapusPeriode = async (periodeIdInput) => {
   const ada = await periodeModel.cariById(periodeId);
   if (!ada) {
     throw new AppError(404, 'Periode akademik tidak ditemukan');
+  }
+
+  const aktif = await periodeModel.ambilPeriodeAktif();
+  if (aktif && aktif.periode_id === ada.periode_id) {
+    throw new AppError(
+      422,
+      'Periode akademik yang sedang aktif tidak dapat dihapus. Aktifkan periode lain terlebih dahulu.'
+    );
   }
 
   const dipakai = await periodeModel.dipakaiDiTransaksi(ada.periode_id);
@@ -293,6 +352,14 @@ const hapusBanyakPeriode = async (tubuh = {}) => {
     }
 
     const idAda = daftarAda.map((item) => item.periode_id);
+    const aktif = await periodeModel.ambilPeriodeAktif(koneksi);
+    if (aktif && idAda.includes(aktif.periode_id)) {
+      throw new AppError(
+        422,
+        'Periode akademik yang sedang aktif tidak dapat dihapus. Aktifkan periode lain terlebih dahulu.'
+      );
+    }
+
     const idDipakai = await periodeModel.daftarIdDipakai(idAda, koneksi);
     if (idDipakai.length > 0) {
       throw new AppError(
@@ -315,6 +382,7 @@ module.exports = {
   daftarPeriode,
   tambahPeriode,
   ubahPeriode,
+  aktifkanPeriode,
   hapusPeriode,
   hapusBanyakPeriode
 };
