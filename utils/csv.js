@@ -1,7 +1,7 @@
 const TEMPLATE_CSV_NAMA = 'template_anggota_makanyuk.csv';
 
 const TEMPLATE_CSV_KONTEN = [
-  'uname,password,nama,id_tele,jenis',
+  'username,password,nama,telegram,role',
   'asisten_baru,Password123,Budi Santoso,628123456789,Asisten',
   'instruktur1,Password123,Siti Aminah,sitiaminah_tele,Instruktur'
 ].join('\r\n');

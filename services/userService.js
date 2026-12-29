@@ -634,7 +634,7 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
   );
 };
 
-const KOLOM_WAJIB_CSV = ['uname', 'password', 'nama', 'id_tele', 'jenis'];
+const KOLOM_WAJIB_CSV = ['username', 'password', 'nama', 'telegram', 'role'];
 const MAKS_BARIS_CSV = 500;
 const MAKS_ERROR_CSV = 20;
 
@@ -662,7 +662,7 @@ const imporAnggotaCsv = async (tubuh = {}) => {
     if (posisi.length !== 1) {
       throw new AppError(
         400,
-        'Header CSV wajib memuat kolom: uname, password, nama, id_tele, jenis'
+        'Header CSV wajib memuat kolom: username, password, nama, telegram, role'
       );
     }
     indeks[kolomWajib] = posisi[0];
@@ -696,16 +696,16 @@ const imporAnggotaCsv = async (tubuh = {}) => {
       continue;
     }
 
-    const uname = bersihkanTeks(kolom[indeks.uname]);
+    const uname = bersihkanTeks(kolom[indeks.username]);
     const password = String(kolom[indeks.password] ?? '');
     const nama = bersihkanTeks(kolom[indeks.nama]);
-    const idTele = bersihkanTeks(kolom[indeks.id_tele]);
-    const jenis = bersihkanTeks(kolom[indeks.jenis]);
+    const idTele = bersihkanTeks(kolom[indeks.telegram]);
+    const jenis = bersihkanTeks(kolom[indeks.role]);
 
-    const errUname = validasiUname(uname);
+    const errUname = validasiUname(uname, 'Username');
     const errPassword = validasiPassword(password);
     const errNama = validasiNama(nama);
-    const errIdTele = validasiIdTele(idTele);
+    const errIdTele = validasiIdTele(idTele, 'Telegram');
     const jenisDb =
       jenis === 'Asisten'
         ? 'Asisten Dosen'
@@ -715,12 +715,12 @@ const imporAnggotaCsv = async (tubuh = {}) => {
 
     let barisValid = true;
     if (errUname) {
-      catatError(nomorBaris, 'uname', errUname);
+      catatError(nomorBaris, 'username', errUname);
       barisValid = false;
     } else {
       const kunciUname = uname.toLowerCase();
       if (unameTerlihat.has(kunciUname)) {
-        catatError(nomorBaris, 'uname', 'Uname duplikat di dalam berkas CSV');
+        catatError(nomorBaris, 'username', 'Username duplikat di dalam berkas CSV');
         barisValid = false;
       } else {
         unameTerlihat.add(kunciUname);
@@ -737,12 +737,12 @@ const imporAnggotaCsv = async (tubuh = {}) => {
     }
 
     if (errIdTele) {
-      catatError(nomorBaris, 'id_tele', errIdTele);
+      catatError(nomorBaris, 'telegram', errIdTele);
       barisValid = false;
     } else {
       const kunciTele = idTele.toLowerCase();
       if (idTeleTerlihat.has(kunciTele)) {
-        catatError(nomorBaris, 'id_tele', 'ID Telegram duplikat di dalam berkas CSV');
+        catatError(nomorBaris, 'telegram', 'ID Telegram duplikat di dalam berkas CSV');
         barisValid = false;
       } else {
         idTeleTerlihat.add(kunciTele);
@@ -750,7 +750,7 @@ const imporAnggotaCsv = async (tubuh = {}) => {
     }
 
     if (!jenisDb) {
-      catatError(nomorBaris, 'jenis', 'Jenis harus bernilai Asisten atau Instruktur');
+      catatError(nomorBaris, 'role', 'Role harus bernilai Asisten atau Instruktur');
       barisValid = false;
     }
 
@@ -769,10 +769,10 @@ const imporAnggotaCsv = async (tubuh = {}) => {
 
     for (const k of kandidat) {
       if (setUnameDb.has(k.uname.toLowerCase())) {
-        catatError(k.nomorBaris, 'uname', 'Uname sudah digunakan');
+        catatError(k.nomorBaris, 'username', 'Username sudah digunakan');
       }
       if (setIdTeleDb.has(k.idTele.toLowerCase())) {
-        catatError(k.nomorBaris, 'id_tele', 'ID Telegram sudah digunakan');
+        catatError(k.nomorBaris, 'telegram', 'ID Telegram sudah digunakan');
       }
     }
   }
