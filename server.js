@@ -13,6 +13,7 @@ const {
   mulaiPenandaQrHarian,
   hentikanPenandaQrHarian
 } = require('./jobs/qrHarian');
+const { hentikanSesiBroadcast } = require('./services/broadcastService');
 
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
@@ -20,6 +21,7 @@ const jadwalRoutes = require('./routes/jadwalRoutes');
 const logRoutes = require('./routes/logRoutes');
 const qrRoutes = require('./routes/qrRoutes');
 const masterRoutes = require('./routes/masterRoutes');
+const broadcastRoutes = require('./routes/broadcastRoutes');
 
 let port;
 try {
@@ -73,6 +75,7 @@ app.use('/api/v1', jadwalRoutes);
 app.use('/api/v1', logRoutes);
 app.use('/api/v1', qrRoutes);
 app.use('/api/v1', masterRoutes);
+app.use('/api/v1', broadcastRoutes);
 
 app.use(ruteTidakDitemukan);
 app.use(penanganError);
@@ -88,6 +91,7 @@ const tutupServer = (sinyal) => {
   console.log(`Menerima ${sinyal}, menutup server...`);
   hentikanHapusLogLama();
   hentikanPenandaQrHarian();
+  hentikanSesiBroadcast();
 
   server.close(async () => {
     try {

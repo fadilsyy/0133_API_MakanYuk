@@ -3,6 +3,7 @@
 const OFFSET_WIB_MS = 7 * 60 * 60 * 1000;
 const SATU_HARI_MS = 24 * 60 * 60 * 1000;
 const JAM_MULAI_QR_WIB = 7;
+const JAM_SELESAI_QR_WIB = 19;
 const DAFTAR_NAMA_HARI = [
   'Minggu',
   'Senin',
@@ -143,8 +144,12 @@ const ambilJendelaQrAktifWIB = (referensi = waktuAcuan()) => {
   const wib = keObjekWIB(referensi);
   const hari = DAFTAR_NAMA_HARI[wib.getUTCDay()];
 
-  // QR mengikuti tanggal kalender WIB dan hanya aktif mulai pukul 07.00 WIB (Senin–Sabtu)
-  if (hari === 'Minggu' || wib.getUTCHours() < JAM_MULAI_QR_WIB) {
+  // QR dan broadcast aktif pukul 07.00–19.00 WIB (Senin–Sabtu)
+  if (
+    hari === 'Minggu' ||
+    wib.getUTCHours() < JAM_MULAI_QR_WIB ||
+    wib.getUTCHours() >= JAM_SELESAI_QR_WIB
+  ) {
     return null;
   }
 
@@ -154,8 +159,23 @@ const ambilJendelaQrAktifWIB = (referensi = waktuAcuan()) => {
     tanggal,
     hari,
     dibuat_pada: `${tanggal} 07:00:00`,
-    berlaku_hingga: `${tanggal} 23:59:59`
+    berlaku_hingga: `${tanggal} 19:00:00`
   };
+};
+
+const msMenujuBatasSelesaiQrWIB = (referensi = waktuAcuan()) => {
+  const wib = keObjekWIB(referensi);
+  const targetWibMs = Date.UTC(
+    wib.getUTCFullYear(),
+    wib.getUTCMonth(),
+    wib.getUTCDate(),
+    JAM_SELESAI_QR_WIB,
+    0,
+    0,
+    0
+  );
+
+  return Math.max(targetWibMs - wib.getTime(), 0);
 };
 
 const msMenujuJamTujuhBerikutnyaWIB = (referensi = waktuAcuan()) => {
@@ -188,5 +208,6 @@ module.exports = {
   batasDuaPuluhEmpatBulanLaluWIB,
   sudahBerusiaDuaBelasBulan,
   ambilJendelaQrAktifWIB,
+  msMenujuBatasSelesaiQrWIB,
   msMenujuJamTujuhBerikutnyaWIB
 };
