@@ -6,13 +6,13 @@ let messagingAktif = null;
 const inisialisasiFirebase = () => {
   const pathEnv = String(process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '').trim();
   if (!pathEnv) {
-    console.warn('[firebase] FIREBASE_SERVICE_ACCOUNT_PATH belum diisi; fitur broadcast FCM nonaktif.');
+    console.warn('[firebase] Konfigurasi belum diisi; broadcast FCM nonaktif.');
     return;
   }
 
   const pathAbsolut = path.resolve(pathEnv);
   if (!fs.existsSync(pathAbsolut)) {
-    console.warn(`[firebase] Berkas service account tidak ditemukan: ${pathAbsolut}; fitur broadcast FCM nonaktif.`);
+    console.warn('[firebase] Berkas kredensial tidak ditemukan; broadcast FCM nonaktif.');
     return;
   }
 
@@ -26,7 +26,7 @@ const inisialisasiFirebase = () => {
     messagingAktif = getMessaging(app);
     console.log('[firebase] Firebase Admin siap untuk broadcast FCM.');
   } catch (err) {
-    console.warn('[firebase] Gagal menginisialisasi Firebase Admin:', err.message);
+    console.warn('[firebase] Gagal inisialisasi:', err.message);
     messagingAktif = null;
   }
 };

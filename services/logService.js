@@ -34,7 +34,7 @@ const daftarLog = async (query = {}) => {
       const angkaBulan = /^\d+$/.test(teksBulan) ? Number(teksBulan) : 0;
       if (angkaBulan < 1 || angkaBulan > 12) {
         throw new AppError(400, 'Data tidak valid', {
-          bulan: 'Parameter bulan harus berupa angka 1 sampai 12 atau lebih_12'
+          bulan: 'Filter bulan tidak valid'
         });
       }
 

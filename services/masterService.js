@@ -146,7 +146,7 @@ const ambilBooleanOpsional = (nilai, namaField) => {
     return nilai;
   }
   throw new AppError(400, 'Data tidak valid', {
-    [namaField]: 'Nilai harus berupa boolean'
+    [namaField]: 'Nilai tidak valid'
   });
 };
 
@@ -189,7 +189,7 @@ const tambahPeriode = async (tubuh = {}) => {
     await denganTransaksi(async (koneksi) => {
       const nomorBaru = await periodeModel.ambilNomorIdBerikutnya(koneksi);
       if (nomorBaru > 999) {
-        throw new AppError(422, 'Kapasitas periode_id sudah penuh');
+        throw new AppError(422, 'Kapasitas data periode sudah penuh');
       }
       periodeId = `PR-${String(nomorBaru).padStart(3, '0')}`;
       await periodeModel.tambahPeriode(

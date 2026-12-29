@@ -1,14 +1,10 @@
 // Utilitas validasi field bersama, sinkron dengan CHECK constraint schema.sql
 
 const AppError = require('./appError');
-const { parseWaktuWIB } = require('./waktu');
 
 const DAFTAR_HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const DAFTAR_STATUS = ['Aktif', 'Nonaktif'];
 const DAFTAR_SEMESTER = ['Ganjil', 'Genap'];
-
-const BATAS_WAKTU_LOG_MIN = '2024-01-01 00:00:00';
-const BATAS_WAKTU_LOG_MAKS = '2100-12-31 23:59:59';
 
 const bersihkanTeks = (nilai) => {
   if (nilai === undefined || nilai === null) {
@@ -50,7 +46,7 @@ const panjangMaksimal = (nilai, maks, label) => {
   return null;
 };
 
-const validasiUname = (nilai, label = 'Uname') => {
+const validasiUname = (nilai, label = 'Username') => {
   const bersih = bersihkanTeks(nilai);
   const pesanDasar =
     wajibIsi(bersih, label) ||
@@ -216,7 +212,7 @@ const validasiPeriodeId = (nilai) => {
   }
 
   if (!/^PR-\d{3}$/.test(teks)) {
-    return 'Format ID periode harus PR-001';
+    return 'Format periode tidak valid';
   }
 
   return null;
@@ -247,59 +243,6 @@ const validasiTahunAjaran = (nilai) => {
   }
 
   return null;
-};
-
-const validasiWaktuKirim = (nilai) => {
-  const bersih = bersihkanTeks(nilai);
-  const pesanWajib = wajibIsi(bersih, 'Waktu kirim');
-  if (pesanWajib) {
-    return pesanWajib;
-  }
-
-  if (
-    !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(bersih) ||
-    parseWaktuWIB(bersih) === null
-  ) {
-    return 'Waktu kirim harus berformat YYYY-MM-DD HH:mm:ss dengan tanggal valid';
-  }
-
-  if (bersih < BATAS_WAKTU_LOG_MIN || bersih > BATAS_WAKTU_LOG_MAKS) {
-    return 'Waktu kirim harus berada antara tahun 2024 sampai 2100';
-  }
-
-  return null;
-};
-
-const validasiKeterangan = (nilai) => {
-  if (nilai === undefined || nilai === null) {
-    return { nilai: null, pesan: null };
-  }
-
-  if (typeof nilai !== 'string') {
-    return { nilai: null, pesan: 'Keterangan harus berupa teks' };
-  }
-
-  const bersih = bersihkanTeks(nilai);
-  if (bersih === '') {
-    return { nilai: null, pesan: null };
-  }
-
-  const pesanPanjang = panjangMaksimal(bersih, 255, 'Keterangan');
-  if (pesanPanjang) {
-    return { nilai: null, pesan: pesanPanjang };
-  }
-
-  if (
-    /[<>"'`\\]/.test(bersih) ||
-    /[\u0000-\u001F\u007F]/.test(bersih) ||
-    /--|\/\*|\*\//.test(bersih) ||
-    /(javascript:|data:|vbscript:)/i.test(bersih) ||
-    /^[=+@]/.test(bersih)
-  ) {
-    return { nilai: null, pesan: 'Keterangan memuat karakter atau awalan yang tidak diizinkan' };
-  }
-
-  return { nilai: bersih, pesan: null };
 };
 
 const kumpulkanKesalahan = (peta) => {
@@ -351,8 +294,6 @@ module.exports = {
   validasiPeriodeId,
   validasiSemester,
   validasiTahunAjaran,
-  validasiWaktuKirim,
-  validasiKeterangan,
   kumpulkanKesalahan,
   validasiAtauLempar,
   buatPolaLike

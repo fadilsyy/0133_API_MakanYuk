@@ -36,19 +36,19 @@ const login = async (tubuh = {}) => {
   const password = ambilPassword(tubuh.password);
 
   validasiAtauLempar({
-    uname: wajibIsi(uname, 'Uname'),
+    uname: wajibIsi(uname, 'Username'),
     password: wajibIsi(password, 'Password')
   });
 
   const baris = await personModel.cariLoginByUname(uname);
   const profil = ambilProfilDariBaris(baris);
   if (!profil) {
-    throw new AppError(401, 'Uname atau password salah');
+    throw new AppError(401, 'Username atau password salah');
   }
 
   const cocok = await bcrypt.compare(password, baris.pass);
   if (!cocok) {
-    throw new AppError(401, 'Uname atau password salah');
+    throw new AppError(401, 'Username atau password salah');
   }
 
   const { access_token, refresh_token } = buatPasanganToken(profil, baris.pass);

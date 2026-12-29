@@ -173,7 +173,7 @@ const tambahJadwal = async (tubuh = {}) => {
 
   if (!anggota) {
     throw new AppError(400, 'Data tidak valid', {
-      uname: 'Uname bukan Asisten atau Instruktur yang terdaftar'
+      uname: 'Username bukan Asisten atau Instruktur yang terdaftar'
     });
   }
 
@@ -232,7 +232,7 @@ const tambahJadwal = async (tubuh = {}) => {
 
       const nomorBaru = await jadwalModel.ambilNomorIdBerikutnya(koneksi);
       if (nomorBaru > 999) {
-        throw new AppError(422, 'Kapasitas penugasan_id sudah penuh');
+        throw new AppError(422, 'Kapasitas data jadwal sudah penuh');
       }
 
       penugasanId = `PN-${String(nomorBaru).padStart(3, '0')}`;

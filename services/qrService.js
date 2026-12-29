@@ -16,7 +16,7 @@ const POLA_HMAC_HEX = /^[a-f0-9]{64}$/i;
 const ambilRahasiaHmac = () => {
   const rahasia = process.env.QR_HMAC_SECRET;
   if (!rahasia || String(rahasia).trim() === '') {
-    throw new AppError(500, 'Konfigurasi QR server belum lengkap');
+    throw new AppError(500, 'Layanan QR belum tersedia');
   }
 
   return String(rahasia);
@@ -139,7 +139,7 @@ const scanQr = async (uname, tubuh = {}) => {
 
       const nomorBaru = await pengambilanModel.ambilNomorIdBerikutnya(koneksi);
       if (nomorBaru > 999) {
-        throw new AppError(422, 'Kapasitas pengambilan_id sudah penuh');
+        throw new AppError(422, 'Kapasitas data pengambilan sudah penuh');
       }
 
       pengambilanId = `PG-${String(nomorBaru).padStart(3, '0')}`;

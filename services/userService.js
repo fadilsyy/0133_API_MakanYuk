@@ -33,7 +33,7 @@ const { TEMPLATE_CSV_NAMA, TEMPLATE_CSV_KONTEN, parseCsv } = require('../utils/c
 const generatePersonId = async (koneksi) => {
   const nomorBaru = await personModel.ambilNomorIdBerikutnya(koneksi);
   if (nomorBaru > 999) {
-    throw new AppError(422, 'Kapasitas person_id sudah penuh');
+    throw new AppError(422, 'Kapasitas data akun sudah penuh');
   }
 
   return `PS-${String(nomorBaru).padStart(3, '0')}`;
@@ -108,7 +108,7 @@ const tambahAdmin = async (tubuh = {}) => {
 
   const kesalahanDuplikat = {};
   if (unameAda) {
-    kesalahanDuplikat.uname = 'Uname sudah digunakan';
+    kesalahanDuplikat.uname = 'Username sudah digunakan';
   }
   if (teleponAda) {
     kesalahanDuplikat.no_tlpn = 'Nomor telepon sudah digunakan';
@@ -142,7 +142,7 @@ const tambahAdmin = async (tubuh = {}) => {
     if (err.code === 'ER_DUP_ENTRY') {
       const konflik = err.message.includes('uq_person_no_tlpn')
         ? { no_tlpn: 'Nomor telepon sudah digunakan' }
-        : { uname: 'Uname sudah digunakan' };
+        : { uname: 'Username sudah digunakan' };
       throw new AppError(409, 'Data sudah digunakan', konflik);
     }
 
@@ -330,7 +330,7 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
 
   const kesalahanDuplikat = {};
   if (unameAda) {
-    kesalahanDuplikat.uname = 'Uname sudah digunakan';
+    kesalahanDuplikat.uname = 'Username sudah digunakan';
   }
   if (teleAda) {
     kesalahanDuplikat.id_tele = 'ID Telegram sudah digunakan';
@@ -364,7 +364,7 @@ const tambahAnggota = async (jenis, tubuh = {}) => {
     if (err.code === 'ER_DUP_ENTRY') {
       const konflik = err.message.includes('uq_person_id_tele')
         ? { id_tele: 'ID Telegram sudah digunakan' }
-        : { uname: 'Uname sudah digunakan' };
+        : { uname: 'Username sudah digunakan' };
       throw new AppError(409, 'Data sudah digunakan', konflik);
     }
 
@@ -804,7 +804,7 @@ const imporAnggotaCsv = async (tubuh = {}) => {
       if (nomorAwal + dataSiap.length - 1 > 999) {
         throw new AppError(
           422,
-          'Kapasitas person_id tidak mencukupi untuk jumlah data yang diimpor'
+          'Kapasitas data akun tidak mencukupi untuk jumlah impor'
         );
       }
 
@@ -830,7 +830,7 @@ const imporAnggotaCsv = async (tubuh = {}) => {
     if (err.code === 'ER_DUP_ENTRY') {
       throw new AppError(
         409,
-        'Impor dibatalkan: terdapat uname atau ID Telegram yang sudah digunakan'
+        'Impor dibatalkan: terdapat username atau ID Telegram yang sudah digunakan'
       );
     }
     throw err;

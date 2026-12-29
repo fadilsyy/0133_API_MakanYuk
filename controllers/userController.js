@@ -4,37 +4,37 @@ const { sukses } = require('../utils/respons');
 
 const daftarAdmin = async (req, res) => {
   const data = await userService.daftarAdmin(req.query.q);
-  return sukses(res, 200, 'Daftar admin berhasil diambil', data);
+  return sukses(res, 200, 'Daftar admin dimuat', data);
 };
 
 const detailAdmin = async (req, res) => {
   const data = await userService.detailAdmin(req.params.uname);
-  return sukses(res, 200, 'Detail admin berhasil diambil', data);
+  return sukses(res, 200, 'Detail admin dimuat', data);
 };
 
 const tambahAdmin = async (req, res) => {
   const data = await userService.tambahAdmin(req.body);
-  return sukses(res, 201, 'Admin berhasil ditambahkan', data);
+  return sukses(res, 201, 'Admin ditambahkan', data);
 };
 
 const ubahAdmin = async (req, res) => {
   const data = await userService.ubahAdmin(req.params.uname, req.body);
-  return sukses(res, 200, 'Admin berhasil diperbarui', data);
+  return sukses(res, 200, 'Admin diperbarui', data);
 };
 
 const hapusAdmin = async (req, res) => {
   await userService.hapusAdmin(req.params.uname);
-  return sukses(res, 200, 'Admin berhasil dihapus');
+  return sukses(res, 200, 'Admin dihapus');
 };
 
 const hapusBanyakAdmin = async (req, res) => {
   const data = await userService.hapusBanyakAdmin(req.body);
-  return sukses(res, 200, `${data.jumlah_terhapus} admin berhasil dihapus`, data);
+  return sukses(res, 200, `${data.jumlah_terhapus} admin dihapus`, data);
 };
 
 const resetPasswordAdmin = async (req, res) => {
   await userService.resetPasswordAdmin(req.params.uname, req.body);
-  return sukses(res, 200, 'Password admin berhasil direset');
+  return sukses(res, 200, 'Password admin direset');
 };
 
 const buatHandlerAnggota = (jenis) => {
@@ -44,27 +44,27 @@ const buatHandlerAnggota = (jenis) => {
   return {
     daftar: async (req, res) => {
       const data = await userService.daftarAnggota(jenis, req.query.q);
-      return sukses(res, 200, `Daftar ${labelKecil} berhasil diambil`, data);
+      return sukses(res, 200, `Daftar ${labelKecil} dimuat`, data);
     },
     tambah: async (req, res) => {
       const data = await userService.tambahAnggota(jenis, req.body);
-      return sukses(res, 201, `${label} berhasil ditambahkan`, data);
+      return sukses(res, 201, `${label} ditambahkan`, data);
     },
     ubah: async (req, res) => {
       const data = await userService.ubahAnggota(jenis, req.params.uname, req.body);
-      return sukses(res, 200, `${label} berhasil diperbarui`, data);
+      return sukses(res, 200, `${label} diperbarui`, data);
     },
     hapus: async (req, res) => {
       await userService.hapusAnggota(jenis, req.params.uname);
-      return sukses(res, 200, `${label} berhasil dihapus`);
+      return sukses(res, 200, `${label} dihapus`);
     },
     hapusBanyak: async (req, res) => {
       const data = await userService.hapusBanyakAnggota(jenis, req.body);
-      return sukses(res, 200, `${data.jumlah_terhapus} ${labelKecil} berhasil dihapus`, data);
+      return sukses(res, 200, `${data.jumlah_terhapus} ${labelKecil} dihapus`, data);
     },
     resetPassword: async (req, res) => {
       await userService.resetPasswordAnggota(jenis, req.params.uname, req.body);
-      return sukses(res, 200, `Password ${labelKecil} berhasil direset`);
+      return sukses(res, 200, `Password ${labelKecil} direset`);
     }
   };
 };
@@ -74,22 +74,22 @@ const instruktur = buatHandlerAnggota('instruktur');
 
 const templateCsvAnggota = async (req, res) => {
   const data = userService.ambilTemplateCsv();
-  return sukses(res, 200, 'Template CSV berhasil diambil', data);
+  return sukses(res, 200, 'Template CSV dimuat', data);
 };
 
 const imporCsvAnggota = async (req, res) => {
   const data = await userService.imporAnggotaCsv(req.body);
-  return sukses(res, 201, `${data.jumlah_berhasil} akun berhasil diimpor`, data);
+  return sukses(res, 201, `${data.jumlah_berhasil} akun diimpor`, data);
 };
 
 const informasiSaya = async (req, res) => {
   const data = await userService.informasiSaya(req.pengguna.uname);
-  return sukses(res, 200, 'Informasi pribadi berhasil diambil', data);
+  return sukses(res, 200, 'Informasi pribadi dimuat', data);
 };
 
 const gantiPasswordSaya = async (req, res) => {
   const data = await userService.gantiPasswordSaya(req.pengguna.uname, req.body);
-  return sukses(res, 200, 'Password berhasil diubah', data);
+  return sukses(res, 200, 'Password diubah', data);
 };
 
 module.exports = {

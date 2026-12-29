@@ -107,7 +107,7 @@ const eksekusiPutaran = async (jendela, periodeId, nomorPutaran) => {
       tokens: batch.map((item) => item.token),
       notification: {
         title: 'Makan Siang Sudah Tersedia',
-        body: 'Makan siang sudah tersedia. Silakan scan QR harian untuk mengambil jatah Anda.'
+        body: 'Scan QR harian untuk mengambil makan siang.'
       },
       data: {
         tipe: 'broadcast_makan_siang',
@@ -136,7 +136,7 @@ const eksekusiPutaran = async (jendela, periodeId, nomorPutaran) => {
   }
 
   const waktuKirim = waktuSekarangWIB();
-  const keterangan = `Broadcast makan siang (pengiriman #${nomorPutaran})`;
+  const keterangan = `Broadcast makan siang #${nomorPutaran}`;
   for (const personId of personBerhasil) {
     await logModel.tambahLog({ personId, waktuKirim, keterangan });
   }
@@ -183,7 +183,7 @@ const ambilStatusBroadcast = async () => {
 
 const kirimBroadcast = async () => {
   if (!fcmTersedia()) {
-    throw new AppError(503, 'Layanan notifikasi Firebase belum dikonfigurasi');
+    throw new AppError(503, 'Layanan notifikasi belum aktif');
   }
 
   const jendela = ambilJendelaQrAktifWIB();
@@ -192,7 +192,7 @@ const kirimBroadcast = async () => {
   if (!jendela) {
     throw new AppError(
       422,
-      'Broadcast hanya dapat dikirim pukul 07.00–19.00 WIB pada hari Senin sampai Sabtu'
+      'Broadcast hanya tersedia Senin–Sabtu, 07.00–19.00 WIB'
     );
   }
 
@@ -209,7 +209,7 @@ const kirimBroadcast = async () => {
   if (hasilPutaran.totalTarget === 0) {
     throw new AppError(
       422,
-      'Tidak ada Asisten atau Instruktur yang belum mengambil makan siang hari ini'
+      'Semua penerima hari ini sudah mengambil makan siang'
     );
   }
 
