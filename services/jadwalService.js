@@ -511,40 +511,6 @@ const ringkasanHariIni = async () => {
   };
 };
 
-const monitoringPengambilanHariIni = async () => {
-  const hari = namaHariWIB();
-  const tanggal = tanggalHariIniWIB();
-  const periodeAktif = await periodeModel.ambilPeriodeAktif();
-
-  if (hari === 'Minggu' || !periodeAktif) {
-    return {
-      hari,
-      tanggal,
-      jumlah_makan_siang: 0,
-      sudah_mengambil: 0,
-      belum_mengambil: 0,
-      daftar: []
-    };
-  }
-
-  const daftar = await pengambilanModel.daftarMonitoringHarian({
-    hari,
-    tanggal,
-    periodeId: periodeAktif.periode_id
-  });
-  const jumlahMakanSiang = daftar.length;
-  const sudahMengambil = daftar.filter((item) => item.sudah_mengambil).length;
-
-  return {
-    hari,
-    tanggal,
-    jumlah_makan_siang: jumlahMakanSiang,
-    sudah_mengambil: sudahMengambil,
-    belum_mengambil: Math.max(jumlahMakanSiang - sudahMengambil, 0),
-    daftar
-  };
-};
-
 module.exports = {
   daftarMatakuliah,
   daftarJadwal,
@@ -553,6 +519,5 @@ module.exports = {
   ubahJadwal,
   hapusJadwal,
   hapusBanyakJadwal,
-  ringkasanHariIni,
-  monitoringPengambilanHariIni
+  ringkasanHariIni
 };

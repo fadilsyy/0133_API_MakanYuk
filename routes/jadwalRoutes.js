@@ -8,8 +8,7 @@ const {
   ubahJadwal,
   hapusJadwal,
   hapusBanyakJadwal,
-  ringkasanHariIni,
-  monitoringPengambilan
+  ringkasanHariIni
 } = require('../controllers/jadwalController');
 
 const router = express.Router();
@@ -22,6 +21,5 @@ router.get('/jadwal/:uname', ...aksesPengelola, detailJadwalPengguna);
 router.put('/jadwal/:uname/:hari', ...aksesPengelola, ubahJadwal);
 router.delete('/jadwal/:uname/:hari', ...aksesPengelola, hapusJadwal);
 router.get('/ringkasan', ...aksesPengelola, ringkasanHariIni);
-router.get('/monitoring-pengambilan', ...aksesPengelola, monitoringPengambilan);
 
 module.exports = router;

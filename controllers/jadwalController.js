@@ -51,11 +51,6 @@ const ringkasanHariIni = async (req, res) => {
   return sukses(res, 200, 'Ringkasan hari ini berhasil diambil', data);
 };
 
-const monitoringPengambilan = async (req, res) => {
-  const data = await jadwalService.monitoringPengambilanHariIni();
-  return sukses(res, 200, 'Monitoring pengambilan berhasil diambil', data);
-};
-
 module.exports = {
   daftarMatakuliah,
   daftarJadwal,
@@ -64,6 +59,5 @@ module.exports = {
   ubahJadwal,
   hapusJadwal,
   hapusBanyakJadwal,
-  ringkasanHariIni,
-  monitoringPengambilan
+  ringkasanHariIni
 };
