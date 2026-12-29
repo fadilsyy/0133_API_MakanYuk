@@ -483,21 +483,18 @@ const ringkasanHariIni = async () => {
       belum_mengambil: 0,
       periode_id: periodeAktif ? periodeAktif.periode_id : null,
       tahun_ajaran: periodeAktif ? periodeAktif.tahun_ajaran : null,
-      semester: periodeAktif ? periodeAktif.semester : null
+      semester: periodeAktif ? periodeAktif.semester : null,
+      daftar_penerima: []
     };
   }
 
-  const [jumlahMakanSiang, sudahMengambil] = await Promise.all([
-    jadwalModel.hitungRingkasanHariIni({
-      hari,
-      periodeId: periodeAktif.periode_id
-    }),
-    pengambilanModel.hitungSudahMengambilPadaTanggal({
-      hari,
-      tanggal,
-      periodeId: periodeAktif.periode_id
-    })
-  ]);
+  const daftarPenerima = await pengambilanModel.daftarStatusPengambilanHariIni({
+    hari,
+    tanggal,
+    periodeId: periodeAktif.periode_id
+  });
+  const jumlahMakanSiang = daftarPenerima.length;
+  const sudahMengambil = daftarPenerima.filter((item) => item.sudah_mengambil).length;
 
   return {
     hari,
@@ -507,7 +504,8 @@ const ringkasanHariIni = async () => {
     belum_mengambil: Math.max(jumlahMakanSiang - sudahMengambil, 0),
     periode_id: periodeAktif.periode_id,
     tahun_ajaran: periodeAktif.tahun_ajaran,
-    semester: periodeAktif.semester
+    semester: periodeAktif.semester,
+    daftar_penerima: daftarPenerima
   };
 };
 
