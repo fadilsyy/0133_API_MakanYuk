@@ -15,6 +15,7 @@ const {
   batasDuaBelasBulanLaluWIB
 } = require('../utils/waktu');
 const {
+  bersihkanTeks,
   ambilTeks,
   ambilPassword,
   wajibIsi,
@@ -27,6 +28,7 @@ const {
   validasiStatus,
   validasiAtauLempar
 } = require('../utils/validasi');
+const { TEMPLATE_CSV_NAMA, TEMPLATE_CSV_KONTEN, parseCsv } = require('../utils/csv');
 
 const generatePersonId = async (koneksi) => {
   const nomorBaru = await personModel.ambilNomorIdBerikutnya(koneksi);
@@ -632,6 +634,215 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
   );
 };
 
+const KOLOM_WAJIB_CSV = ['uname', 'password', 'nama', 'id_tele', 'jenis'];
+const MAKS_BARIS_CSV = 500;
+const MAKS_ERROR_CSV = 20;
+
+const ambilTemplateCsv = () => ({
+  nama_berkas: TEMPLATE_CSV_NAMA,
+  konten_csv: TEMPLATE_CSV_KONTEN
+});
+
+const imporAnggotaCsv = async (tubuh = {}) => {
+  if (typeof tubuh.csv !== 'string' || tubuh.csv.trim() === '') {
+    throw new AppError(400, 'Berkas CSV wajib diisi');
+  }
+
+  const hasilParse = parseCsv(tubuh.csv);
+  if (hasilParse.error) {
+    throw new AppError(400, hasilParse.error);
+  }
+
+  const indeks = {};
+  for (const kolomWajib of KOLOM_WAJIB_CSV) {
+    const posisi = [];
+    hasilParse.header.forEach((nama, i) => {
+      if (nama === kolomWajib) posisi.push(i);
+    });
+    if (posisi.length !== 1) {
+      throw new AppError(
+        400,
+        'Header CSV wajib memuat kolom: uname, password, nama, id_tele, jenis'
+      );
+    }
+    indeks[kolomWajib] = posisi[0];
+  }
+
+  const { header, baris } = hasilParse;
+  if (baris.length === 0) {
+    throw new AppError(400, 'Berkas CSV tidak memuat data anggota');
+  }
+  if (baris.length > MAKS_BARIS_CSV) {
+    throw new AppError(400, `Maksimal ${MAKS_BARIS_CSV} baris data dalam satu kali impor CSV`);
+  }
+
+  const kesalahan = {};
+  let totalKesalahan = 0;
+  const catatError = (nomorBaris, kolom, pesan) => {
+    totalKesalahan += 1;
+    if (Object.keys(kesalahan).length < MAKS_ERROR_CSV) {
+      kesalahan[`baris_${nomorBaris}_${kolom}`] = `Baris ${nomorBaris} (${kolom}): ${pesan}`;
+    }
+  };
+
+  const unameTerlihat = new Set();
+  const idTeleTerlihat = new Set();
+  const kandidat = [];
+
+  for (const item of baris) {
+    const { nomorBaris, kolom } = item;
+    if (kolom.length !== header.length) {
+      catatError(nomorBaris, 'baris', 'Jumlah kolom tidak sesuai header');
+      continue;
+    }
+
+    const uname = bersihkanTeks(kolom[indeks.uname]);
+    const password = String(kolom[indeks.password] ?? '');
+    const nama = bersihkanTeks(kolom[indeks.nama]);
+    const idTele = bersihkanTeks(kolom[indeks.id_tele]);
+    const jenis = bersihkanTeks(kolom[indeks.jenis]);
+
+    const errUname = validasiUname(uname);
+    const errPassword = validasiPassword(password);
+    const errNama = validasiNama(nama);
+    const errIdTele = validasiIdTele(idTele);
+    const jenisDb =
+      jenis === 'Asisten'
+        ? 'Asisten Dosen'
+        : jenis === 'Instruktur'
+          ? 'Instruktur'
+          : null;
+
+    let barisValid = true;
+    if (errUname) {
+      catatError(nomorBaris, 'uname', errUname);
+      barisValid = false;
+    } else {
+      const kunciUname = uname.toLowerCase();
+      if (unameTerlihat.has(kunciUname)) {
+        catatError(nomorBaris, 'uname', 'Uname duplikat di dalam berkas CSV');
+        barisValid = false;
+      } else {
+        unameTerlihat.add(kunciUname);
+      }
+    }
+
+    if (errPassword) {
+      catatError(nomorBaris, 'password', errPassword);
+      barisValid = false;
+    }
+    if (errNama) {
+      catatError(nomorBaris, 'nama', errNama);
+      barisValid = false;
+    }
+
+    if (errIdTele) {
+      catatError(nomorBaris, 'id_tele', errIdTele);
+      barisValid = false;
+    } else {
+      const kunciTele = idTele.toLowerCase();
+      if (idTeleTerlihat.has(kunciTele)) {
+        catatError(nomorBaris, 'id_tele', 'ID Telegram duplikat di dalam berkas CSV');
+        barisValid = false;
+      } else {
+        idTeleTerlihat.add(kunciTele);
+      }
+    }
+
+    if (!jenisDb) {
+      catatError(nomorBaris, 'jenis', 'Jenis harus bernilai Asisten atau Instruktur');
+      barisValid = false;
+    }
+
+    if (barisValid) {
+      kandidat.push({ nomorBaris, uname, password, nama, idTele, jenisPersonel: jenisDb });
+    }
+  }
+
+  if (kandidat.length > 0) {
+    const [unameAdaDb, idTeleAdaDb] = await Promise.all([
+      personModel.daftarUnameAda(kandidat.map((k) => k.uname)),
+      personModel.daftarIdTeleAda(kandidat.map((k) => k.idTele))
+    ]);
+    const setUnameDb = new Set(unameAdaDb.map((u) => u.toLowerCase()));
+    const setIdTeleDb = new Set(idTeleAdaDb.map((t) => t.toLowerCase()));
+
+    for (const k of kandidat) {
+      if (setUnameDb.has(k.uname.toLowerCase())) {
+        catatError(k.nomorBaris, 'uname', 'Uname sudah digunakan');
+      }
+      if (setIdTeleDb.has(k.idTele.toLowerCase())) {
+        catatError(k.nomorBaris, 'id_tele', 'ID Telegram sudah digunakan');
+      }
+    }
+  }
+
+  if (totalKesalahan > 0) {
+    if (totalKesalahan > MAKS_ERROR_CSV) {
+      kesalahan.lainnya = `Dan ${totalKesalahan - MAKS_ERROR_CSV} kesalahan lainnya`;
+    }
+    throw new AppError(
+      400,
+      `Impor dibatalkan: ditemukan ${totalKesalahan} kesalahan pada berkas CSV`,
+      kesalahan
+    );
+  }
+
+  const dataSiap = [];
+  let jumlahAsisten = 0;
+  let jumlahInstruktur = 0;
+  for (const k of kandidat) {
+    const hashPassword = await bcrypt.hash(k.password, 10);
+    dataSiap.push({ ...k, hashPassword });
+    if (k.jenisPersonel === 'Asisten Dosen') jumlahAsisten += 1;
+    else jumlahInstruktur += 1;
+  }
+
+  try {
+    await denganTransaksi(async (koneksi) => {
+      const nomorAwal = await personModel.ambilNomorIdBerikutnya(koneksi);
+      if (nomorAwal + dataSiap.length - 1 > 999) {
+        throw new AppError(
+          422,
+          'Kapasitas person_id tidak mencukupi untuk jumlah data yang diimpor'
+        );
+      }
+
+      for (let i = 0; i < dataSiap.length; i += 1) {
+        const row = dataSiap[i];
+        await personModel.tambahPerson(
+          {
+            personId: `PS-${String(nomorAwal + i).padStart(3, '0')}`,
+            uname: row.uname,
+            hashPassword: row.hashPassword,
+            nama: row.nama,
+            jenisPersonel: row.jenisPersonel,
+            noTlpn: null,
+            alamat: null,
+            idTele: row.idTele,
+            status: 'Aktif'
+          },
+          koneksi
+        );
+      }
+    });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      throw new AppError(
+        409,
+        'Impor dibatalkan: terdapat uname atau ID Telegram yang sudah digunakan'
+      );
+    }
+    throw err;
+  }
+
+  return {
+    jumlah_berhasil: dataSiap.length,
+    jumlah_asisten: jumlahAsisten,
+    jumlah_instruktur: jumlahInstruktur
+  };
+};
+
 module.exports = {
   daftarAdmin,
   detailAdmin,
@@ -646,6 +857,8 @@ module.exports = {
   hapusAnggota,
   hapusBanyakAnggota,
   resetPasswordAnggota,
+  ambilTemplateCsv,
+  imporAnggotaCsv,
   informasiSaya,
   gantiPasswordSaya
 };

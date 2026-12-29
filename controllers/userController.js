@@ -72,6 +72,16 @@ const buatHandlerAnggota = (jenis) => {
 const asisten = buatHandlerAnggota('asisten');
 const instruktur = buatHandlerAnggota('instruktur');
 
+const templateCsvAnggota = async (req, res) => {
+  const data = userService.ambilTemplateCsv();
+  return sukses(res, 200, 'Template CSV berhasil diambil', data);
+};
+
+const imporCsvAnggota = async (req, res) => {
+  const data = await userService.imporAnggotaCsv(req.body);
+  return sukses(res, 201, `${data.jumlah_berhasil} akun berhasil diimpor`, data);
+};
+
 const informasiSaya = async (req, res) => {
   const data = await userService.informasiSaya(req.pengguna.uname);
   return sukses(res, 200, 'Informasi pribadi berhasil diambil', data);
@@ -92,6 +102,8 @@ module.exports = {
   resetPasswordAdmin,
   asisten,
   instruktur,
+  templateCsvAnggota,
+  imporCsvAnggota,
   informasiSaya,
   gantiPasswordSaya
 };

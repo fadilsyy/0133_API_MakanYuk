@@ -262,6 +262,19 @@ const daftarUnameAda = async (daftarUname, koneksi = pool) => {
   return baris.map((item) => item.uname);
 };
 
+const daftarIdTeleAda = async (daftarIdTele, koneksi = pool) => {
+  if (daftarIdTele.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    'SELECT id_tele FROM person WHERE id_tele IN (?)',
+    [daftarIdTele]
+  );
+
+  return baris.map((item) => item.id_tele);
+};
+
 const ambilNomorIdBerikutnya = async (koneksi) => {
   const [barisMaks] = await koneksi.query(
     'SELECT MAX(CAST(SUBSTRING(person_id, 4) AS UNSIGNED)) AS maks_id FROM person FOR UPDATE'
@@ -355,6 +368,7 @@ module.exports = {
   cariPenerimaByUname,
   cekUnameAda,
   daftarUnameAda,
+  daftarIdTeleAda,
   cekNoTlpnAda,
   cekIdTeleAda,
   ambilNomorIdBerikutnya,

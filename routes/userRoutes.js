@@ -11,6 +11,8 @@ const {
   resetPasswordAdmin,
   asisten,
   instruktur,
+  templateCsvAnggota,
+  imporCsvAnggota,
   informasiSaya,
   gantiPasswordSaya
 } = require('../controllers/userController');
@@ -33,6 +35,9 @@ router.post(
 
 // Admin dan Super Admin
 const aksesPengelola = [autentikasi, izinkanPeran('Super Admin', 'Admin')];
+
+router.get('/anggota/template-csv', ...aksesPengelola, templateCsvAnggota);
+router.post('/anggota/impor-csv', ...aksesPengelola, imporCsvAnggota);
 
 router.get('/asisten', ...aksesPengelola, asisten.daftar);
 router.post('/asisten', ...aksesPengelola, asisten.tambah);
