@@ -5,11 +5,14 @@ const personModel = require('../models/personModel');
 const AppError = require('../utils/appError');
 const { petakanPeranPublik } = require('../utils/peran');
 const {
-  buatAccessToken,
   buatPasanganToken,
+  buatPasanganTokenRotasi,
   cocokFingerprintPassword,
   apakahJtiDicabut,
-  cabutJti
+  apakahSesiDicabut,
+  cabutJti,
+  cabutPasanganDariRefreshJti,
+  cabutSesi
 } = require('../utils/token');
 const {
   ambilTeks,
@@ -62,7 +65,7 @@ const login = async (tubuh = {}) => {
   };
 };
 
-const refresh = async (tubuh = {}) => {
+const refresh = async (tubuh = {}, headerOtorisasi = '') => {
   const teksToken = ambilTeks(tubuh.refresh_token);
 
   validasiAtauLempar({
@@ -80,18 +83,26 @@ const refresh = async (tubuh = {}) => {
     throw new AppError(401, 'Refresh token tidak valid');
   }
 
-  // Tolak selain refresh token lengkap (termasuk token lama tanpa jti/pwd_fp)
+  // Tolak selain refresh token lengkap (termasuk token lama tanpa jti/sid/pwd_fp)
   if (
     !payload ||
     payload.tipe !== 'refresh' ||
     !payload.uname ||
     !payload.jti ||
-    !payload.pwd_fp
+    !payload.sid ||
+    !payload.pwd_fp ||
+    !Number.isFinite(Number(payload.exp))
   ) {
     throw new AppError(401, 'Refresh token tidak valid');
   }
 
+  // Deteksi replay: refresh token yang sudah dicabut akan mencabut seluruh sesi
   if (apakahJtiDicabut(payload.jti)) {
+    cabutSesi(payload.sid, payload.exp);
+    throw new AppError(401, 'Sesi telah berakhir, silakan login kembali');
+  }
+
+  if (apakahSesiDicabut(payload.sid)) {
     throw new AppError(401, 'Sesi telah berakhir, silakan login kembali');
   }
 
@@ -105,14 +116,45 @@ const refresh = async (tubuh = {}) => {
     throw new AppError(401, 'Sesi tidak lagi berlaku, silakan login kembali');
   }
 
-  return {
-    access_token: buatAccessToken(profil, baris.pass)
-  };
+  cabutJti(payload.jti, payload.exp);
+  cabutPasanganDariRefreshJti(payload.jti);
+
+  if (typeof headerOtorisasi === 'string' && headerOtorisasi.startsWith('Bearer ')) {
+    const accessTokenLama = headerOtorisasi.slice(7).trim();
+    if (accessTokenLama) {
+      try {
+        const accessPayload = jwt.verify(accessTokenLama, process.env.JWT_SECRET);
+        if (
+          accessPayload &&
+          accessPayload.tipe === 'access' &&
+          accessPayload.uname === payload.uname &&
+          accessPayload.jti
+        ) {
+          cabutJti(accessPayload.jti, accessPayload.exp);
+        }
+      } catch (_err) {
+        // Abaikan access token yang sudah kedaluwarsa atau tidak valid saat rotasi
+      }
+    }
+  }
+
+  const pasanganBaru = buatPasanganTokenRotasi(profil, baris.pass, {
+    sid: payload.sid,
+    batasRefreshExp: payload.exp
+  });
+  if (!pasanganBaru) {
+    throw new AppError(401, 'Refresh token telah kedaluwarsa');
+  }
+
+  return pasanganBaru;
 };
 
 const logout = async (pengguna, tokenInfo, tubuh = {}) => {
   if (tokenInfo && tokenInfo.jti) {
     cabutJti(tokenInfo.jti, tokenInfo.exp);
+  }
+  if (tokenInfo && tokenInfo.sid) {
+    cabutSesi(tokenInfo.sid, tokenInfo.exp);
   }
 
   const teksRefresh = ambilTeks(tubuh.refresh_token);
@@ -129,6 +171,10 @@ const logout = async (pengguna, tokenInfo, tubuh = {}) => {
       payload.jti
     ) {
       cabutJti(payload.jti, payload.exp);
+      cabutPasanganDariRefreshJti(payload.jti);
+      if (payload.sid) {
+        cabutSesi(payload.sid, payload.exp);
+      }
     }
   } catch (_err) {
     // Abaikan refresh token yang sudah kedaluwarsa atau tidak valid saat logout

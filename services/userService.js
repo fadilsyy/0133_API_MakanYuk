@@ -479,7 +479,7 @@ const hapusAnggota = async (jenis, unameInput) => {
     if (adaPenugasanBaru || adaPengambilanBaru || adaLogBaru) {
       throw new AppError(
         422,
-        'Akun masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+        'Akun masih memiliki jadwal atau transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
       );
     }
 
@@ -531,7 +531,7 @@ const hapusBanyakAnggota = async (jenis, tubuh = {}) => {
       if (adaPenugasanBaru || adaPengambilanBaru || adaLogBaru) {
         throw new AppError(
           422,
-          'Terdapat akun yang masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+          'Terdapat akun yang masih memiliki jadwal atau transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
         );
       }
     }

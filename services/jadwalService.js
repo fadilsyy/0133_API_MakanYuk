@@ -24,6 +24,10 @@ const {
   validasiAtauLempar
 } = require('../utils/validasi');
 
+const bolehHapusPenugasan = (item) => {
+  return sudahBerusiaDuaBelasBulan(item.created_at) || !Boolean(item.ada_transaksi);
+};
+
 const tanganiErrorDuplikatJadwal = (err, pesanHari) => {
   const duplikatUnik =
     err.code === 'ER_DUP_ENTRY' &&
@@ -79,9 +83,9 @@ const daftarJadwal = async (query = {}) => {
     q
   });
 
-  return daftar.map((item) => ({
+  return daftar.map(({ ada_transaksi: _adaTransaksi, ...item }) => ({
     ...item,
-    boleh_hapus: sudahBerusiaDuaBelasBulan(item.created_at)
+    boleh_hapus: sudahBerusiaDuaBelasBulan(item.created_at) || !Boolean(_adaTransaksi)
   }));
 };
 
@@ -121,7 +125,7 @@ const detailJadwalPengguna = async (unameInput, query = {}) => {
     nama_matakuliah: item.nama_matakuliah,
     hari: item.hari,
     created_at: item.created_at,
-    boleh_hapus: sudahBerusiaDuaBelasBulan(item.created_at)
+    boleh_hapus: bolehHapusPenugasan(item)
   }));
 
   return {
@@ -254,6 +258,11 @@ const tambahJadwal = async (tubuh = {}) => {
     throw err;
   }
 
+  const adaTransaksi = await jadwalModel.cekAdaTransaksi(
+    anggota.person_id,
+    periode.periode_id
+  );
+
   return {
     penugasan_id: penugasanId,
     person_id: anggota.person_id,
@@ -268,7 +277,7 @@ const tambahJadwal = async (tubuh = {}) => {
     tahun_ajaran: periode.tahun_ajaran,
     semester: periode.semester,
     created_at: createdAt,
-    boleh_hapus: false
+    boleh_hapus: !adaTransaksi
   };
 };
 
@@ -361,7 +370,7 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
     tahun_ajaran: jadwalLama.tahun_ajaran,
     semester: jadwalLama.semester,
     created_at: jadwalLama.created_at,
-    boleh_hapus: sudahBerusiaDuaBelasBulan(jadwalLama.created_at)
+    boleh_hapus: bolehHapusPenugasan(jadwalLama)
   };
 };
 
@@ -397,13 +406,11 @@ const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
     throw new AppError(404, 'Jadwal tidak ditemukan');
   }
 
-  const adaYangBelumSetahun = daftarTarget.some(
-    (item) => !sudahBerusiaDuaBelasBulan(item.created_at)
-  );
-  if (adaYangBelumSetahun) {
+  const adaYangTerkunci = daftarTarget.some((item) => !bolehHapusPenugasan(item));
+  if (adaYangTerkunci) {
     throw new AppError(
       422,
-      'Data penugasan berusia kurang dari 12 bulan tidak dapat dihapus'
+      'Jadwal yang sudah memiliki transaksi kurang dari 12 bulan tidak dapat dihapus'
     );
   }
 
@@ -450,13 +457,11 @@ const hapusBanyakJadwal = async (tubuh = {}) => {
       throw new AppError(404, 'Jadwal tidak ditemukan');
     }
 
-    const adaBelumSetahun = daftarAda.some(
-      (item) => !sudahBerusiaDuaBelasBulan(item.created_at)
-    );
-    if (adaBelumSetahun) {
+    const adaYangTerkunci = daftarAda.some((item) => !bolehHapusPenugasan(item));
+    if (adaYangTerkunci) {
       throw new AppError(
         422,
-        'Terdapat data penugasan berusia kurang dari 12 bulan yang tidak dapat dihapus'
+        'Terdapat jadwal yang sudah memiliki transaksi kurang dari 12 bulan dan tidak dapat dihapus'
       );
     }
 

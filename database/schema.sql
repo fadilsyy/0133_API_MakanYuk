@@ -338,8 +338,18 @@ CREATE TRIGGER trg_penugasan_bd_retensi
 BEFORE DELETE ON penugasan
 FOR EACH ROW
 BEGIN
-  IF OLD.created_at > DATE_SUB(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), INTERVAL 12 MONTH) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data penugasan berusia kurang dari 12 bulan tidak dapat dihapus';
+  IF OLD.created_at > DATE_SUB(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), INTERVAL 12 MONTH)
+     AND (
+       EXISTS (
+         SELECT 1 FROM pengambilan_harian
+         WHERE person_id = OLD.person_id AND periode_id = OLD.periode_id
+       )
+       OR EXISTS (
+         SELECT 1 FROM log_broadcast
+         WHERE person_id = OLD.person_id
+       )
+     ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal yang sudah memiliki transaksi kurang dari 12 bulan tidak dapat dihapus';
   END IF;
 END$$
 
@@ -1017,6 +1027,8 @@ CREATE PROCEDURE sp_hapus_penugasan(
   IN p_penugasan_id CHAR(6)
 )
 BEGIN
+  DECLARE v_person_id CHAR(6) DEFAULT NULL;
+  DECLARE v_periode_id CHAR(6) DEFAULT NULL;
   DECLARE v_created_at DATETIME DEFAULT NULL;
 
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -1027,7 +1039,8 @@ BEGIN
 
   START TRANSACTION;
 
-  SELECT created_at INTO v_created_at
+  SELECT person_id, periode_id, created_at
+  INTO v_person_id, v_periode_id, v_created_at
   FROM penugasan
   WHERE penugasan_id = p_penugasan_id
   FOR UPDATE;
@@ -1036,8 +1049,18 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data penugasan tidak ditemukan';
   END IF;
 
-  IF fn_boleh_hapus_transaksi(v_created_at) = 0 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data penugasan berusia kurang dari 12 bulan tidak dapat dihapus';
+  IF fn_boleh_hapus_transaksi(v_created_at) = 0
+     AND (
+       EXISTS (
+         SELECT 1 FROM pengambilan_harian
+         WHERE person_id = v_person_id AND periode_id = v_periode_id
+       )
+       OR EXISTS (
+         SELECT 1 FROM log_broadcast
+         WHERE person_id = v_person_id
+       )
+     ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal yang sudah memiliki transaksi kurang dari 12 bulan tidak dapat dihapus';
   END IF;
 
   DELETE FROM penugasan

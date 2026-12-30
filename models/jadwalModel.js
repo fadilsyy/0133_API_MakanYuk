@@ -1,6 +1,17 @@
 const pool = require('../config/db');
 const { buatPolaLike } = require('../utils/validasi');
 
+const EKSP_ADA_TRANSAKSI = `(
+      EXISTS (
+        SELECT 1 FROM pengambilan_harian pg
+        WHERE pg.person_id = pn.person_id AND pg.periode_id = pn.periode_id
+      )
+      OR EXISTS (
+        SELECT 1 FROM log_broadcast lb
+        WHERE lb.person_id = pn.person_id
+      )
+    ) AS ada_transaksi`;
+
 const SELECT_JADWAL_DASAR = `SELECT
       pn.penugasan_id,
       pn.person_id,
@@ -14,7 +25,8 @@ const SELECT_JADWAL_DASAR = `SELECT
       pn.periode_id,
       pa.tahun_ajaran,
       pa.semester,
-      pn.created_at
+      pn.created_at,
+      ${EKSP_ADA_TRANSAKSI}
     FROM penugasan pn
     INNER JOIN person p ON p.person_id = pn.person_id
     INNER JOIN matakuliah mk ON mk.kode_mk = pn.kode_mk
@@ -132,13 +144,31 @@ const daftarTargetHapus = async (
   }
 
   const [baris] = await koneksi.query(
-    `SELECT pn.penugasan_id, pn.created_at
+    `SELECT pn.penugasan_id, pn.created_at, ${EKSP_ADA_TRANSAKSI}
      FROM penugasan pn
      INNER JOIN person p ON p.person_id = pn.person_id
      WHERE ${kondisi.join(' AND ')}`,
     parameter
   );
   return baris;
+};
+
+const cekAdaTransaksi = async (personId, periodeId, koneksi = pool) => {
+  const [baris] = await koneksi.query(
+    `SELECT (
+       EXISTS (
+         SELECT 1 FROM pengambilan_harian
+         WHERE person_id = ? AND periode_id = ?
+       )
+       OR EXISTS (
+         SELECT 1 FROM log_broadcast
+         WHERE person_id = ?
+       )
+     ) AS ada`,
+    [personId, periodeId, personId]
+  );
+
+  return Boolean(baris[0]?.ada);
 };
 
 const adaTransaksiBaruByPersonId = async (
@@ -181,7 +211,9 @@ const daftarByIds = async (daftarId, koneksi = pool) => {
   }
 
   const [baris] = await koneksi.query(
-    'SELECT penugasan_id, created_at FROM penugasan WHERE penugasan_id IN (?)',
+    `SELECT pn.penugasan_id, pn.created_at, ${EKSP_ADA_TRANSAKSI}
+     FROM penugasan pn
+     WHERE pn.penugasan_id IN (?)`,
     [daftarId]
   );
   return baris;
@@ -236,6 +268,7 @@ module.exports = {
   ambilNomorIdBerikutnya,
   tambahJadwal,
   daftarTargetHapus,
+  cekAdaTransaksi,
   adaTransaksiBaruByPersonId,
   ubahJadwal,
   daftarByIds,

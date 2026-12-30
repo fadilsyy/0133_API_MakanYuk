@@ -7,7 +7,7 @@ const login = async (req, res) => {
 };
 
 const refresh = async (req, res) => {
-  const data = await authService.refresh(req.body);
+  const data = await authService.refresh(req.body, req.headers.authorization);
   return sukses(res, 200, 'Token berhasil diperbarui', data);
 };
 

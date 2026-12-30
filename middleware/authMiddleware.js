@@ -5,6 +5,7 @@ const { petakanPeranPublik } = require('../utils/peran');
 const { gagal } = require('../utils/respons');
 const {
   apakahJtiDicabut,
+  apakahSesiDicabut,
   cocokFingerprintPassword
 } = require('../utils/token');
 
@@ -30,19 +31,20 @@ const autentikasi = async (req, res, next) => {
     return gagal(res, 401, 'Token tidak valid');
   }
 
-  // Tolak selain access token lengkap (termasuk token lama tanpa jti/pwd_fp)
+  // Tolak selain access token lengkap (termasuk token lama tanpa jti/sid/pwd_fp)
   if (
     !payload ||
     payload.tipe !== 'access' ||
     !payload.uname ||
     !payload.peran ||
     !payload.jti ||
+    !payload.sid ||
     !payload.pwd_fp
   ) {
     return gagal(res, 401, 'Token tidak valid');
   }
 
-  if (apakahJtiDicabut(payload.jti)) {
+  if (apakahJtiDicabut(payload.jti) || apakahSesiDicabut(payload.sid)) {
     return gagal(res, 401, 'Sesi telah berakhir, silakan login kembali');
   }
 
@@ -63,6 +65,7 @@ const autentikasi = async (req, res, next) => {
     };
     req.tokenInfo = {
       jti: payload.jti,
+      sid: payload.sid,
       exp: payload.exp
     };
 
