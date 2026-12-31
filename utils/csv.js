@@ -6,6 +6,14 @@ const TEMPLATE_CSV_KONTEN = [
   'instruktur1,Password123,Siti Aminah,sitiaminah_tele,Instruktur'
 ].join('\r\n');
 
+const TEMPLATE_CSV_JADWAL_NAMA = 'template_jadwal_makanyuk.csv';
+
+const TEMPLATE_CSV_JADWAL_KONTEN = [
+  'username,kode_mk,hari',
+  'asisten_baru,IF101,Senin;Rabu',
+  'instruktur1,IF102,Selasa'
+].join('\r\n');
+
 const parseCsv = (teks) => {
   const sumber = String(teks).replace(/^\uFEFF/, '');
   const semuaBaris = [];
@@ -83,5 +91,7 @@ const parseCsv = (teks) => {
 module.exports = {
   TEMPLATE_CSV_NAMA,
   TEMPLATE_CSV_KONTEN,
+  TEMPLATE_CSV_JADWAL_NAMA,
+  TEMPLATE_CSV_JADWAL_KONTEN,
   parseCsv
 };

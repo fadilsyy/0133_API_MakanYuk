@@ -60,6 +60,7 @@ app.use(
   })
 );
 app.use('/api/v1/anggota/impor-csv', express.json({ limit: '512kb' }));
+app.use('/api/v1/jadwal/impor-csv', express.json({ limit: '512kb' }));
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/api/v1/status', (req, res) => {

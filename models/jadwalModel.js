@@ -85,6 +85,24 @@ const cariJadwalSpesifik = async (
   return baris.length > 0 ? baris[0] : null;
 };
 
+const daftarPenugasanPadaPeriode = async (
+  { periodeId, daftarPersonId },
+  koneksi = pool
+) => {
+  if (!periodeId || daftarPersonId.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    `SELECT person_id, kode_mk, hari
+     FROM penugasan
+     WHERE periode_id = ? AND person_id IN (?)`,
+    [periodeId, daftarPersonId]
+  );
+
+  return baris;
+};
+
 const cekDuplikat = async (
   { personId, kodeMk, hari, periodeId, kecualikanPenugasanId = null },
   koneksi = pool
@@ -264,6 +282,7 @@ const hapusByPersonId = async (personId, koneksi = pool) => {
 module.exports = {
   daftarJadwal,
   cariJadwalSpesifik,
+  daftarPenugasanPadaPeriode,
   cekDuplikat,
   ambilNomorIdBerikutnya,
   tambahJadwal,

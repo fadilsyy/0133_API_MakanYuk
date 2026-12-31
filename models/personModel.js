@@ -184,6 +184,21 @@ const daftarByPeran = async (peranDb, q, opsi = {}, koneksi = pool) => {
   }));
 };
 
+const daftarByUnames = async (daftarUname, koneksi = pool) => {
+  if (daftarUname.length === 0) {
+    return [];
+  }
+
+  const [baris] = await koneksi.query(
+    `SELECT person_id, uname, jenis_personel, status
+     FROM person
+     WHERE uname IN (?)`,
+    [daftarUname]
+  );
+
+  return baris;
+};
+
 const daftarByUnamesDanPeran = async (daftarUname, peranDb, koneksi = pool) => {
   if (daftarUname.length === 0) {
     return [];
@@ -363,6 +378,7 @@ module.exports = {
   cariAdminByUname,
   daftarAdminByUnames,
   daftarByPeran,
+  daftarByUnames,
   daftarByUnamesDanPeran,
   cariByUnameDanPeran,
   cariPenerimaByUname,

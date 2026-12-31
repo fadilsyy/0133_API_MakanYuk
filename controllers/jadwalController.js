@@ -46,6 +46,16 @@ const hapusBanyakJadwal = async (req, res) => {
   return sukses(res, 200, `${data.jumlah_terhapus} jadwal dihapus`, data);
 };
 
+const templateCsvJadwal = async (req, res) => {
+  const data = jadwalService.ambilTemplateCsv();
+  return sukses(res, 200, 'Template CSV jadwal dimuat', data);
+};
+
+const imporCsvJadwal = async (req, res) => {
+  const data = await jadwalService.imporJadwalCsv(req.body);
+  return sukses(res, 201, `${data.jumlah_berhasil} jadwal diimpor`, data);
+};
+
 const ringkasanHariIni = async (req, res) => {
   const data = await jadwalService.ringkasanHariIni();
   return sukses(res, 200, 'Ringkasan hari ini dimuat', data);
@@ -59,5 +69,7 @@ module.exports = {
   ubahJadwal,
   hapusJadwal,
   hapusBanyakJadwal,
+  templateCsvJadwal,
+  imporCsvJadwal,
   ringkasanHariIni
 };

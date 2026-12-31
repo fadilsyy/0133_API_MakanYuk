@@ -5,6 +5,11 @@ const matakuliahModel = require('../models/matakuliahModel');
 const jadwalModel = require('../models/jadwalModel');
 const pengambilanModel = require('../models/pengambilanModel');
 const AppError = require('../utils/appError');
+const {
+  TEMPLATE_CSV_JADWAL_NAMA,
+  TEMPLATE_CSV_JADWAL_KONTEN,
+  parseCsv
+} = require('../utils/csv');
 const { petakanPeranPublik } = require('../utils/peran');
 const {
   namaHariWIB,
@@ -14,6 +19,7 @@ const {
 } = require('../utils/waktu');
 const {
   DAFTAR_HARI,
+  bersihkanTeks,
   ambilTeks,
   validasiUname,
   validasiHari,
@@ -514,6 +520,333 @@ const ringkasanHariIni = async () => {
   };
 };
 
+const KOLOM_WAJIB_CSV_JADWAL = ['username', 'kode_mk', 'hari'];
+const MAKS_BARIS_CSV_JADWAL = 500;
+const MAKS_PENUGASAN_CSV_JADWAL = 500;
+const MAKS_ERROR_CSV_JADWAL = 20;
+const PETA_HARI_NORMAL = Object.fromEntries(DAFTAR_HARI.map((h) => [h.toLowerCase(), h]));
+
+const parseDaftarHariCsv = (nilai) => {
+  const teks = bersihkanTeks(nilai);
+  if (teks === '') {
+    return { error: 'Hari wajib diisi' };
+  }
+
+  const bagian = teks.split(';');
+  const daftarHari = [];
+  const terlihat = new Set();
+
+  for (const segmen of bagian) {
+    const bersih = segmen.trim();
+    if (bersih === '') {
+      return {
+        error: 'Format daftar hari tidak valid (tidak boleh ada bagian kosong di antara ;)'
+      };
+    }
+
+    const hariNormal = PETA_HARI_NORMAL[bersih.toLowerCase()];
+    if (!hariNormal) {
+      return {
+        error: `Hari '${bersih}' tidak valid (harus antara Senin sampai Sabtu)`
+      };
+    }
+
+    if (terlihat.has(hariNormal)) {
+      return {
+        error: `Hari '${hariNormal}' duplikat pada baris yang sama`
+      };
+    }
+
+    terlihat.add(hariNormal);
+    daftarHari.push(hariNormal);
+  }
+
+  return { daftarHari };
+};
+
+const ambilTemplateCsv = () => ({
+  nama_berkas: TEMPLATE_CSV_JADWAL_NAMA,
+  konten_csv: TEMPLATE_CSV_JADWAL_KONTEN
+});
+
+const imporJadwalCsv = async (tubuh = {}) => {
+  if (typeof tubuh.csv !== 'string' || tubuh.csv.trim() === '') {
+    throw new AppError(400, 'Berkas CSV wajib diisi');
+  }
+
+  const periodeIdInput = ambilTeks(tubuh.periode_id);
+  validasiAtauLempar({
+    periode_id: validasiPeriodeId(periodeIdInput)
+  });
+
+  const periode = await cariPeriode(undefined, { periodeId: periodeIdInput });
+  if (!periode) {
+    throw new AppError(400, 'Data tidak valid', {
+      periode_id: periodeIdInput
+        ? 'Periode akademik tidak ditemukan'
+        : 'Periode akademik aktif belum tersedia'
+    });
+  }
+
+  const hasilParse = parseCsv(tubuh.csv);
+  if (hasilParse.error) {
+    throw new AppError(400, hasilParse.error);
+  }
+
+  const indeks = {};
+  for (const kolomWajib of KOLOM_WAJIB_CSV_JADWAL) {
+    const posisi = [];
+    hasilParse.header.forEach((nama, i) => {
+      if (nama === kolomWajib) posisi.push(i);
+    });
+    if (posisi.length !== 1) {
+      throw new AppError(400, 'Header CSV wajib memuat kolom: username, kode_mk, hari');
+    }
+    indeks[kolomWajib] = posisi[0];
+  }
+
+  const { header, baris } = hasilParse;
+  if (baris.length === 0) {
+    throw new AppError(400, 'Berkas CSV tidak memuat data jadwal');
+  }
+  if (baris.length > MAKS_BARIS_CSV_JADWAL) {
+    throw new AppError(
+      400,
+      `Maksimal ${MAKS_BARIS_CSV_JADWAL} baris data dalam satu kali impor CSV`
+    );
+  }
+
+  const kesalahan = {};
+  let totalKesalahan = 0;
+  const catatError = (nomorBaris, kolom, pesan) => {
+    totalKesalahan += 1;
+    if (Object.keys(kesalahan).length < MAKS_ERROR_CSV_JADWAL) {
+      const kunciDasar = `baris_${nomorBaris}_${kolom}`;
+      const kunci = Object.prototype.hasOwnProperty.call(kesalahan, kunciDasar)
+        ? `${kunciDasar}_${totalKesalahan}`
+        : kunciDasar;
+      kesalahan[kunci] = `Baris ${nomorBaris} (${kolom}): ${pesan}`;
+    }
+  };
+
+  const kombinasiCsvTerlihat = new Set();
+  const kandidat = [];
+
+  for (const item of baris) {
+    const { nomorBaris, kolom } = item;
+    if (kolom.length !== header.length) {
+      catatError(nomorBaris, 'baris', 'Jumlah kolom tidak sesuai header');
+      continue;
+    }
+
+    const uname = bersihkanTeks(kolom[indeks.username]);
+    const kodeMk = bersihkanTeks(kolom[indeks.kode_mk]);
+    const hariMentah = kolom[indeks.hari];
+
+    const errUname = validasiUname(uname, 'Username');
+    const errKodeMk = validasiKodeMk(kodeMk, 'Kode mata kuliah');
+    const hasilHari = parseDaftarHariCsv(hariMentah);
+
+    let barisValid = true;
+    if (errUname) {
+      catatError(nomorBaris, 'username', errUname);
+      barisValid = false;
+    }
+    if (errKodeMk) {
+      catatError(nomorBaris, 'kode_mk', errKodeMk);
+      barisValid = false;
+    }
+    if (hasilHari.error) {
+      catatError(nomorBaris, 'hari', hasilHari.error);
+      barisValid = false;
+    }
+
+    if (barisValid) {
+      for (const hari of hasilHari.daftarHari) {
+        const kunciCsv = `${uname.toLowerCase()}|${kodeMk.toLowerCase()}|${hari}`;
+        if (kombinasiCsvTerlihat.has(kunciCsv)) {
+          catatError(
+            nomorBaris,
+            'hari',
+            `Jadwal untuk mata kuliah dan hari ${hari} duplikat di dalam berkas CSV`
+          );
+        } else {
+          kombinasiCsvTerlihat.add(kunciCsv);
+          kandidat.push({ nomorBaris, uname, kodeMk, hari });
+        }
+      }
+    }
+  }
+
+  if (kandidat.length > MAKS_PENUGASAN_CSV_JADWAL) {
+    throw new AppError(
+      400,
+      `Maksimal ${MAKS_PENUGASAN_CSV_JADWAL} jadwal dalam satu kali impor CSV`
+    );
+  }
+
+  const dataSiap = [];
+  if (kandidat.length > 0) {
+    const daftarUnameUnik = [...new Set(kandidat.map((k) => k.uname))];
+    const daftarKodeMkUnik = [...new Set(kandidat.map((k) => k.kodeMk))];
+    const [daftarPerson, daftarMk] = await Promise.all([
+      personModel.daftarByUnames(daftarUnameUnik),
+      matakuliahModel.daftarByKodes(daftarKodeMkUnik)
+    ]);
+
+    const petaPerson = new Map(daftarPerson.map((p) => [p.uname.toLowerCase(), p]));
+    const petaMk = new Map(daftarMk.map((m) => [m.kode_mk.toLowerCase(), m]));
+
+    const daftarPersonIdAktif = [
+      ...new Set(
+        daftarPerson
+          .filter(
+            (p) =>
+              (p.jenis_personel === 'Asisten Dosen' ||
+                p.jenis_personel === 'Instruktur') &&
+              p.status === 'Aktif'
+          )
+          .map((p) => p.person_id)
+      )
+    ];
+
+    const daftarJadwalDb = await jadwalModel.daftarPenugasanPadaPeriode({
+      periodeId: periode.periode_id,
+      daftarPersonId: daftarPersonIdAktif
+    });
+    const setJadwalDb = new Set(
+      daftarJadwalDb.map(
+        (j) => `${j.person_id}|${j.kode_mk.toLowerCase()}|${j.hari}`
+      )
+    );
+
+    const barisErrorUnameTerlapor = new Set();
+    const barisErrorMkTerlapor = new Set();
+
+    for (const k of kandidat) {
+      const person = petaPerson.get(k.uname.toLowerCase());
+      let personValid = true;
+      if (!person) {
+        personValid = false;
+        if (!barisErrorUnameTerlapor.has(k.nomorBaris)) {
+          barisErrorUnameTerlapor.add(k.nomorBaris);
+          catatError(k.nomorBaris, 'username', 'Username tidak terdaftar');
+        }
+      } else if (
+        person.jenis_personel !== 'Asisten Dosen' &&
+        person.jenis_personel !== 'Instruktur'
+      ) {
+        personValid = false;
+        if (!barisErrorUnameTerlapor.has(k.nomorBaris)) {
+          barisErrorUnameTerlapor.add(k.nomorBaris);
+          catatError(
+            k.nomorBaris,
+            'username',
+            'Username bukan Asisten atau Instruktur yang terdaftar'
+          );
+        }
+      } else if (person.status !== 'Aktif') {
+        personValid = false;
+        if (!barisErrorUnameTerlapor.has(k.nomorBaris)) {
+          barisErrorUnameTerlapor.add(k.nomorBaris);
+          catatError(
+            k.nomorBaris,
+            'username',
+            'Akun Asisten atau Instruktur tidak aktif'
+          );
+        }
+      }
+
+      const mk = petaMk.get(k.kodeMk.toLowerCase());
+      if (!mk && !barisErrorMkTerlapor.has(k.nomorBaris)) {
+        barisErrorMkTerlapor.add(k.nomorBaris);
+        catatError(k.nomorBaris, 'kode_mk', 'Mata kuliah tidak ditemukan');
+      }
+
+      if (personValid && mk) {
+        const kunciDb = `${person.person_id}|${mk.kode_mk.toLowerCase()}|${k.hari}`;
+        if (setJadwalDb.has(kunciDb)) {
+          catatError(
+            k.nomorBaris,
+            'hari',
+            `Jadwal untuk mata kuliah dan hari ${k.hari} sudah ada pada periode ini`
+          );
+        } else {
+          dataSiap.push({
+            nomorBaris: k.nomorBaris,
+            personId: person.person_id,
+            kodeMk: mk.kode_mk,
+            hari: k.hari
+          });
+        }
+      }
+    }
+  }
+
+  if (totalKesalahan > 0) {
+    if (totalKesalahan > MAKS_ERROR_CSV_JADWAL) {
+      kesalahan.lainnya = `Dan ${totalKesalahan - MAKS_ERROR_CSV_JADWAL} kesalahan lainnya`;
+    }
+    throw new AppError(
+      400,
+      `Impor dibatalkan: ditemukan ${totalKesalahan} kesalahan pada berkas CSV`,
+      kesalahan
+    );
+  }
+
+  try {
+    await denganTransaksi(async (koneksi) => {
+      const nomorAwal = await jadwalModel.ambilNomorIdBerikutnya(koneksi);
+      if (nomorAwal + dataSiap.length - 1 > 999) {
+        throw new AppError(
+          422,
+          'Kapasitas data jadwal tidak mencukupi untuk jumlah impor'
+        );
+      }
+
+      const createdAt = waktuSekarangWIB();
+      for (let i = 0; i < dataSiap.length; i += 1) {
+        const row = dataSiap[i];
+        await jadwalModel.tambahJadwal(
+          {
+            penugasanId: `PN-${String(nomorAwal + i).padStart(3, '0')}`,
+            personId: row.personId,
+            kodeMk: row.kodeMk,
+            periodeId: periode.periode_id,
+            hari: row.hari,
+            createdAt
+          },
+          koneksi
+        );
+      }
+    });
+  } catch (err) {
+    const duplikatUnik =
+      err.code === 'ER_DUP_ENTRY' &&
+      err.message.includes('uq_penugasan_person_mk_hari_periode');
+    const duplikatTrigger =
+      (err.code === 'ER_SIGNAL_EXCEPTION' || err.errno === 1644) &&
+      err.message.includes('Duplikasi hari mengajar');
+
+    if (duplikatUnik || duplikatTrigger) {
+      throw new AppError(
+        409,
+        'Impor dibatalkan: terdapat jadwal yang sudah ada pada periode tersebut'
+      );
+    }
+    throw err;
+  }
+
+  return {
+    jumlah_berhasil: dataSiap.length,
+    jumlah_baris: new Set(dataSiap.map((item) => item.nomorBaris)).size,
+    jumlah_pengguna: new Set(dataSiap.map((item) => item.personId)).size,
+    periode_id: periode.periode_id,
+    semester: periode.semester,
+    tahun_ajaran: periode.tahun_ajaran
+  };
+};
+
 module.exports = {
   daftarMatakuliah,
   daftarJadwal,
@@ -522,5 +855,7 @@ module.exports = {
   ubahJadwal,
   hapusJadwal,
   hapusBanyakJadwal,
+  ambilTemplateCsv,
+  imporJadwalCsv,
   ringkasanHariIni
 };
