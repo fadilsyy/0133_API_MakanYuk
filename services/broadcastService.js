@@ -136,7 +136,7 @@ const eksekusiPutaran = async (jendela, periodeId, nomorPutaran) => {
   }
 
   const waktuKirim = waktuSekarangWIB();
-  const keterangan = `Broadcast makan siang #${nomorPutaran}`;
+  const keterangan = `Broadcast makan siang ke-${nomorPutaran}`;
   for (const personId of personBerhasil) {
     await logModel.tambahLog({ personId, waktuKirim, keterangan });
   }

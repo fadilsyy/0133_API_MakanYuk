@@ -69,7 +69,7 @@ const refresh = async (tubuh = {}, headerOtorisasi = '') => {
   const teksToken = ambilTeks(tubuh.refresh_token);
 
   validasiAtauLempar({
-    refresh_token: wajibIsi(teksToken, 'Refresh token')
+    refresh_token: wajibIsi(teksToken, 'Sesi')
   });
 
   let payload;
@@ -77,10 +77,10 @@ const refresh = async (tubuh = {}, headerOtorisasi = '') => {
     payload = jwt.verify(teksToken, process.env.JWT_REFRESH_SECRET);
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
-      throw new AppError(401, 'Refresh token telah kedaluwarsa');
+      throw new AppError(401, 'Sesi telah berakhir, silakan masuk kembali');
     }
 
-    throw new AppError(401, 'Refresh token tidak valid');
+    throw new AppError(401, 'Sesi tidak valid, silakan masuk kembali');
   }
 
   // Tolak selain refresh token lengkap (termasuk token lama tanpa jti/sid/pwd_fp)
@@ -93,17 +93,17 @@ const refresh = async (tubuh = {}, headerOtorisasi = '') => {
     !payload.pwd_fp ||
     !Number.isFinite(Number(payload.exp))
   ) {
-    throw new AppError(401, 'Refresh token tidak valid');
+    throw new AppError(401, 'Sesi tidak valid, silakan masuk kembali');
   }
 
   // Deteksi replay: refresh token yang sudah dicabut akan mencabut seluruh sesi
   if (apakahJtiDicabut(payload.jti)) {
     cabutSesi(payload.sid, payload.exp);
-    throw new AppError(401, 'Sesi telah berakhir, silakan login kembali');
+    throw new AppError(401, 'Sesi telah berakhir, silakan masuk kembali');
   }
 
   if (apakahSesiDicabut(payload.sid)) {
-    throw new AppError(401, 'Sesi telah berakhir, silakan login kembali');
+    throw new AppError(401, 'Sesi telah berakhir, silakan masuk kembali');
   }
 
   const baris = await personModel.cariLoginByUname(payload.uname);
@@ -113,7 +113,7 @@ const refresh = async (tubuh = {}, headerOtorisasi = '') => {
   }
 
   if (!cocokFingerprintPassword(baris.pass, payload.pwd_fp)) {
-    throw new AppError(401, 'Sesi tidak lagi berlaku, silakan login kembali');
+    throw new AppError(401, 'Sesi tidak lagi berlaku, silakan masuk kembali');
   }
 
   cabutJti(payload.jti, payload.exp);

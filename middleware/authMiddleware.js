@@ -12,12 +12,12 @@ const {
 const autentikasi = async (req, res, next) => {
   const headerOtorisasi = req.headers.authorization;
   if (typeof headerOtorisasi !== 'string' || !headerOtorisasi.startsWith('Bearer ')) {
-    return gagal(res, 401, 'Token tidak ditemukan');
+    return gagal(res, 401, 'Sesi tidak ditemukan, silakan masuk kembali');
   }
 
   const token = headerOtorisasi.slice(7).trim();
   if (!token) {
-    return gagal(res, 401, 'Token tidak ditemukan');
+    return gagal(res, 401, 'Sesi tidak ditemukan, silakan masuk kembali');
   }
 
   let payload;
@@ -25,10 +25,10 @@ const autentikasi = async (req, res, next) => {
     payload = jwt.verify(token, process.env.JWT_SECRET);
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
-      return gagal(res, 401, 'Token telah kedaluwarsa');
+      return gagal(res, 401, 'Sesi telah berakhir, silakan masuk kembali');
     }
 
-    return gagal(res, 401, 'Token tidak valid');
+    return gagal(res, 401, 'Sesi tidak valid, silakan masuk kembali');
   }
 
   // Tolak selain access token lengkap (termasuk token lama tanpa jti/sid/pwd_fp)
@@ -41,11 +41,11 @@ const autentikasi = async (req, res, next) => {
     !payload.sid ||
     !payload.pwd_fp
   ) {
-    return gagal(res, 401, 'Token tidak valid');
+    return gagal(res, 401, 'Sesi tidak valid, silakan masuk kembali');
   }
 
   if (apakahJtiDicabut(payload.jti) || apakahSesiDicabut(payload.sid)) {
-    return gagal(res, 401, 'Sesi telah berakhir, silakan login kembali');
+    return gagal(res, 401, 'Sesi telah berakhir, silakan masuk kembali');
   }
 
   try {
@@ -55,7 +55,7 @@ const autentikasi = async (req, res, next) => {
     }
 
     if (!cocokFingerprintPassword(baris.pass, payload.pwd_fp)) {
-      return gagal(res, 401, 'Sesi tidak lagi berlaku, silakan login kembali');
+      return gagal(res, 401, 'Sesi tidak lagi berlaku, silakan masuk kembali');
     }
 
     req.pengguna = {
@@ -80,7 +80,7 @@ const izinkanPeran = (...peranDiizinkan) => {
 
   return (req, res, next) => {
     if (!req.pengguna || !req.pengguna.peran) {
-      return gagal(res, 401, 'Autentikasi diperlukan');
+      return gagal(res, 401, 'Silakan masuk terlebih dahulu');
     }
 
     if (!daftarPeran.includes(req.pengguna.peran)) {

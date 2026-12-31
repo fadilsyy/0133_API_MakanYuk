@@ -241,7 +241,7 @@ const hapusAdmin = async (unameInput) => {
     if (adaLogBaru) {
       throw new AppError(
         422,
-        'Akun masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+        'Akun masih memiliki riwayat aktivitas berusia kurang dari 12 bulan dan tidak dapat dihapus'
       );
     }
 
@@ -270,7 +270,7 @@ const hapusBanyakAdmin = async (tubuh = {}) => {
       if (adaLogBaru) {
         throw new AppError(
           422,
-          'Terdapat akun Admin yang masih memiliki data transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+          'Terdapat akun Admin yang masih memiliki riwayat aktivitas berusia kurang dari 12 bulan dan tidak dapat dihapus'
         );
       }
     }
@@ -479,7 +479,7 @@ const hapusAnggota = async (jenis, unameInput) => {
     if (adaPenugasanBaru || adaPengambilanBaru || adaLogBaru) {
       throw new AppError(
         422,
-        'Akun masih memiliki jadwal atau transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+        'Akun masih memiliki jadwal atau riwayat aktivitas berusia kurang dari 12 bulan dan tidak dapat dihapus'
       );
     }
 
@@ -531,7 +531,7 @@ const hapusBanyakAnggota = async (jenis, tubuh = {}) => {
       if (adaPenugasanBaru || adaPengambilanBaru || adaLogBaru) {
         throw new AppError(
           422,
-          'Terdapat akun yang masih memiliki jadwal atau transaksi berusia kurang dari 12 bulan dan tidak dapat dihapus'
+          'Terdapat akun yang masih memiliki jadwal atau riwayat aktivitas berusia kurang dari 12 bulan dan tidak dapat dihapus'
         );
       }
     }
@@ -635,6 +635,13 @@ const gantiPasswordSaya = async (uname, tubuh = {}) => {
 };
 
 const KOLOM_WAJIB_CSV = ['username', 'password', 'nama', 'telegram', 'role'];
+const LABEL_KOLOM_CSV_ANGGOTA = {
+  username: 'Username',
+  password: 'Password',
+  nama: 'Nama',
+  telegram: 'ID Telegram',
+  role: 'Peran'
+};
 const MAKS_BARIS_CSV = 500;
 const MAKS_ERROR_CSV = 20;
 
@@ -662,7 +669,7 @@ const imporAnggotaCsv = async (tubuh = {}) => {
     if (posisi.length !== 1) {
       throw new AppError(
         400,
-        'Header CSV wajib memuat kolom: username, password, nama, telegram, role'
+        'Baris judul CSV wajib memuat kolom: username, password, nama, telegram, role'
       );
     }
     indeks[kolomWajib] = posisi[0];
@@ -681,7 +688,11 @@ const imporAnggotaCsv = async (tubuh = {}) => {
   const catatError = (nomorBaris, kolom, pesan) => {
     totalKesalahan += 1;
     if (Object.keys(kesalahan).length < MAKS_ERROR_CSV) {
-      kesalahan[`baris_${nomorBaris}_${kolom}`] = `Baris ${nomorBaris} (${kolom}): ${pesan}`;
+      const labelKolom = LABEL_KOLOM_CSV_ANGGOTA[kolom] || kolom;
+      kesalahan[`baris_${nomorBaris}_${kolom}`] =
+        kolom === 'baris'
+          ? `Baris ${nomorBaris}: ${pesan}`
+          : `Baris ${nomorBaris} (${labelKolom}): ${pesan}`;
     }
   };
 
@@ -692,7 +703,7 @@ const imporAnggotaCsv = async (tubuh = {}) => {
   for (const item of baris) {
     const { nomorBaris, kolom } = item;
     if (kolom.length !== header.length) {
-      catatError(nomorBaris, 'baris', 'Jumlah kolom tidak sesuai header');
+      catatError(nomorBaris, 'baris', 'Jumlah kolom tidak sesuai baris judul');
       continue;
     }
 

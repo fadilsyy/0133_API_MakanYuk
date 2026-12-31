@@ -416,7 +416,7 @@ const hapusJadwal = async (unameInput, hariInput, tubuh = {}, query = {}) => {
   if (adaYangTerkunci) {
     throw new AppError(
       422,
-      'Jadwal yang sudah memiliki transaksi kurang dari 12 bulan tidak dapat dihapus'
+      'Jadwal yang sudah memiliki riwayat aktivitas kurang dari 12 bulan tidak dapat dihapus'
     );
   }
 
@@ -467,7 +467,7 @@ const hapusBanyakJadwal = async (tubuh = {}) => {
     if (adaYangTerkunci) {
       throw new AppError(
         422,
-        'Terdapat jadwal yang sudah memiliki transaksi kurang dari 12 bulan dan tidak dapat dihapus'
+        'Terdapat jadwal yang sudah memiliki riwayat aktivitas kurang dari 12 bulan dan tidak dapat dihapus'
       );
     }
 
@@ -521,6 +521,11 @@ const ringkasanHariIni = async () => {
 };
 
 const KOLOM_WAJIB_CSV_JADWAL = ['username', 'kode_mk', 'hari'];
+const LABEL_KOLOM_CSV_JADWAL = {
+  username: 'Username',
+  kode_mk: 'Kode Mata Kuliah',
+  hari: 'Hari'
+};
 const MAKS_BARIS_CSV_JADWAL = 500;
 const MAKS_PENUGASAN_CSV_JADWAL = 500;
 const MAKS_ERROR_CSV_JADWAL = 20;
@@ -540,7 +545,7 @@ const parseDaftarHariCsv = (nilai) => {
     const bersih = segmen.trim();
     if (bersih === '') {
       return {
-        error: 'Format daftar hari tidak valid (tidak boleh ada bagian kosong di antara ;)'
+        error: 'Format daftar hari tidak valid, periksa tanda pemisah (;)'
       };
     }
 
@@ -600,7 +605,7 @@ const imporJadwalCsv = async (tubuh = {}) => {
       if (nama === kolomWajib) posisi.push(i);
     });
     if (posisi.length !== 1) {
-      throw new AppError(400, 'Header CSV wajib memuat kolom: username, kode_mk, hari');
+      throw new AppError(400, 'Baris judul CSV wajib memuat kolom: username, kode_mk, hari');
     }
     indeks[kolomWajib] = posisi[0];
   }
@@ -625,7 +630,11 @@ const imporJadwalCsv = async (tubuh = {}) => {
       const kunci = Object.prototype.hasOwnProperty.call(kesalahan, kunciDasar)
         ? `${kunciDasar}_${totalKesalahan}`
         : kunciDasar;
-      kesalahan[kunci] = `Baris ${nomorBaris} (${kolom}): ${pesan}`;
+      const labelKolom = LABEL_KOLOM_CSV_JADWAL[kolom] || kolom;
+      kesalahan[kunci] =
+        kolom === 'baris'
+          ? `Baris ${nomorBaris}: ${pesan}`
+          : `Baris ${nomorBaris} (${labelKolom}): ${pesan}`;
     }
   };
 
@@ -635,7 +644,7 @@ const imporJadwalCsv = async (tubuh = {}) => {
   for (const item of baris) {
     const { nomorBaris, kolom } = item;
     if (kolom.length !== header.length) {
-      catatError(nomorBaris, 'baris', 'Jumlah kolom tidak sesuai header');
+      catatError(nomorBaris, 'baris', 'Jumlah kolom tidak sesuai baris judul');
       continue;
     }
 

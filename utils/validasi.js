@@ -57,7 +57,7 @@ const validasiUname = (nilai, label = 'Username') => {
   }
 
   if (!/^[A-Za-z0-9._-]+$/.test(bersih) || /--|\.\./.test(bersih)) {
-    return `${label} hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung tanpa -- atau ..`;
+    return `${label} hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung tanpa tanda hubung atau titik berurutan`;
   }
 
   return null;
@@ -88,7 +88,7 @@ const validasiNama = (nilai, label = 'Nama') => {
   }
 
   if (!/^[\p{L}][\p{L}\p{N} .,-]{1,49}$/u.test(bersih) || bersih.includes('--')) {
-    return `${label} harus diawali huruf dan hanya boleh memuat huruf, angka, spasi, titik, koma, atau tanda hubung tanpa --`;
+    return `${label} harus diawali huruf dan hanya boleh memuat huruf, angka, spasi, titik, koma, atau tanda hubung tanpa tanda hubung berurutan`;
   }
 
   return null;
@@ -105,7 +105,7 @@ const validasiNoTlpn = (nilai, label = 'Nomor telepon') => {
   }
 
   if (!/^(\+62|62|0)[0-9]{8,14}$/.test(bersih)) {
-    return `${label} harus diawali +62, 62, atau 0 diikuti 8 sampai 14 digit angka`;
+    return `Format ${label.toLowerCase()} tidak sesuai (contoh: 081234567890/+6281234567890)`;
   }
 
   return null;
@@ -182,7 +182,7 @@ const validasiKodeMk = (nilai, label = 'Kode mata kuliah') => {
   }
 
   if (!/^[A-Za-z0-9._-]+$/.test(bersih) || /--|\.\./.test(bersih)) {
-    return `${label} hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung tanpa -- atau ..`;
+    return `${label} hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung tanpa tanda hubung atau titik berurutan`;
   }
 
   return null;
@@ -239,7 +239,7 @@ const validasiTahunAjaran = (nilai) => {
 
   const cocok = /^(\d{4})\/(\d{4})$/.exec(teks);
   if (!cocok || Number(cocok[1]) + 1 !== Number(cocok[2])) {
-    return 'Tahun ajaran harus berformat YYYY/YYYY dengan tahun kedua berurutan';
+    return 'Format tahun ajaran tidak sesuai, gunakan tahun berurutan (contoh: 2026/2027)';
   }
 
   return null;
