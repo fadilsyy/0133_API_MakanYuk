@@ -1,6 +1,6 @@
 # MakanYuk API - REST API Sistem Pengambilan MBG Asisten dan Instruktur
 
-REST API (Node.js + Express 5 + MySQL) untuk aplikasi mobile MakanYuk. Menangani autentikasi JWT dengan pencabutan token, manajemen akun (termasuk impor CSV atomik), master data (mata kuliah & periode akademik), jadwal mengajar, QR Code harian HMAC-SHA256, pencatatan pengambilan makan siang, log broadcast (read-only dengan retensi 12 bulan), serta broadcast notifikasi berkala via Firebase Cloud Messaging (FCM).
+REST API (Node.js + Express 5 + MySQL) untuk aplikasi mobile MakanYuk. Menangani autentikasi JWT dengan pencabutan token, manajemen akun (termasuk impor CSV atomik), master data (mata kuliah & periode akademik), jadwal mengajar, QR Code harian HMAC-SHA256, pencatatan pengambilan makan siang, log broadcast (read-only dengan retensi 12 bulan), serta broadcast notifikasi berkala via Firebase Cloud Messaging (FCM). Due date proyek: **1 Januari 2027**.
 
 ## 1. Peran Pengguna
 
@@ -12,7 +12,7 @@ REST API (Node.js + Express 5 + MySQL) untuk aplikasi mobile MakanYuk. Menangani
 
 | Komponen | Repositori |
 | --- | --- |
-| Aplikasi Mobile | `0133_MakanYuk` (branch `eksperimen`) |
+| Aplikasi Mobile | `0133_MakanYuk` (branch `master`) |
 | REST API | `0133_API_MakanYuk` (repo ini, https://github.com/fadilsyy/0133_API_MakanYuk.git) |
 
 ## 3. Teknologi
@@ -48,11 +48,11 @@ Legenda: ⬜ belum | 🔄 dikerjakan | ✅ selesai
 | No | Fitur | Status |
 | :---: | --- | :---: |
 | 1 | Setup proyek, arsitektur 4-layer, security headers & CORS | ✅ |
-| 2 | Skema database 7 tabel + trigger + seed modular | ✅ |
+| 2 | Skema database 7 tabel + trigger + seed modular deterministik lengkap (variasi status, retensi, dan rentang log 13–22 bulan) | ✅ |
 | 3 | Autentikasi JWT (login, refresh, logout pencabutan token, rate limit) | ✅ |
 | 4 | CRUDS Admin, Asisten, Instruktur, reset password, profil `/saya` & ganti password semua peran | ✅ |
 | 5 | Template CSV & impor massal Asisten/Instruktur (atomik, laporan error per baris) | ✅ |
-| 6 | CRUDS Master Mata Kuliah, Periode Akademik (persiapan & aktivasi), dan Jadwal Mengajar + Ringkasan | ✅ |
+| 6 | CRUDS Master Mata Kuliah, Periode Akademik (persiapan & aktivasi), dan Jadwal Mengajar (termasuk impor CSV jadwal) + Ringkasan status pengambilan harian | ✅ |
 | 7 | QR Code harian HMAC-SHA256 stateless & Scan QR atomik (`07.00–19.00 WIB`, Senin–Sabtu) | ✅ |
 | 8 | Log Broadcast (read-only, filter rentang bulan hingga `> 12 bulan`, retensi 12 bulan, hapus massal) | ✅ |
 | 9 | Broadcast makan siang & notifikasi berkala FCM (berhenti otomatis `19.00 WIB` / 0 penerima) + registrasi token perangkat | ✅ |
@@ -66,7 +66,7 @@ Legenda: ⬜ belum | 🔄 dikerjakan | ✅ selesai
 - **Impor CSV (Admin/Super Admin):** `GET /anggota/template-csv`, `POST /anggota/impor-csv`
 - **Profil & Password:** `GET /saya` (Asisten/Instruktur), `PUT /saya/password` (semua peran)
 - **Master Data (Admin/Super Admin):** `GET/POST /matakuliah`, `POST /matakuliah/hapus-banyak`, `PUT/DELETE /matakuliah/:kode_mk`; `GET/POST /periode`, `POST /periode/hapus-banyak`, `PUT /periode/:periode_id/aktifkan`, `PUT/DELETE /periode/:periode_id`
-- **Jadwal & Ringkasan (Admin/Super Admin):** `GET/POST /jadwal`, `POST /jadwal/hapus-banyak`, `GET /jadwal/:uname`, `PUT/DELETE /jadwal/:uname/:hari`, `GET /ringkasan`
+- **Jadwal & Ringkasan (Admin/Super Admin):** `GET/POST /jadwal`, `GET /jadwal/template-csv`, `POST /jadwal/impor-csv`, `POST /jadwal/hapus-banyak`, `GET /jadwal/:uname`, `PUT/DELETE /jadwal/:uname/:hari`, `GET /ringkasan`
 - **Log Broadcast (Admin/Super Admin):** `GET /log`, `POST /log/hapus-banyak`, `DELETE /log/:id`
 - **QR Harian & Scan:** `GET /qr/harian` (Admin/Super Admin), `POST /qr/scan` (Asisten/Instruktur)
 - **Broadcast & Perangkat:** `GET /broadcast/status`, `POST /broadcast/kirim` (Admin/Super Admin); `POST/DELETE /perangkat` (Asisten/Instruktur)
@@ -76,7 +76,7 @@ Legenda: ⬜ belum | 🔄 dikerjakan | ✅ selesai
 - **Minggu 1 (23–29 November 2026)** (`35a356d`): Inisialisasi proyek Express, struktur folder awal, `.env.example`, dan `README.md`.
 - **Minggu 4 (14–20 Desember 2026)** (`831da3b`–`5a9cac2`): Skema database MySQL, autentikasi JWT + refresh token, CRUDS akun, jadwal, log broadcast, profil `/saya`, dan ganti password.
 - **Minggu 5 (21–27 Desember 2026)** (`dbd8976`–`8b75f38`): Penyelarasan skema revisi 7 tabel (`person`, `periode_akademik`, `matakuliah`, `penugasan`, `pengambilan_harian`, `perangkat`, `log_broadcast`), arsitektur 4-layer, seed modular, QR harian HMAC-SHA256 & Scan QR atomik, serta endpoint daftar mata kuliah.
-- **Minggu 6 (28–30 Desember 2026 — Finalisasi)** (`837a0ae`–`518d273`): Master Mata Kuliah & Periode Akademik (persiapan & aktivasi), logout & rate limit, reset/ganti password pengelola, Log Broadcast read-only + filter `> 12 bulan` + bulk delete, penghapusan fitur Monitoring Pengambilan, template & impor CSV atomik, serta Broadcast makan siang FCM berkala dengan jendela operasional `07.00–19.00 WIB`.
+- **Minggu 6 (28 Desember 2026 – 1 Januari 2027 — Finalisasi & Due Date)** (`837a0ae`–`6fea5e4` + pembaruan akhir): Master Mata Kuliah & Periode Akademik (persiapan & aktivasi), logout & rate limit, reset/ganti password pengelola, Log Broadcast read-only + filter kumulatif `> 12 bulan` + bulk delete, penghapusan fitur Monitoring Pengambilan, template & impor CSV atomik (anggota dan jadwal), Broadcast makan siang FCM berkala dengan jendela operasional `07.00–19.00 WIB`, rotasi & pencabutan pasangan JWT saat refresh (`e64dd78`), ringkasan daftar status pengambilan harian (`304a9c4`), perapian pesan RC (`7cb2dfe`, `4ba98ac`), perbaikan batas waktu filter log (`a9aeb8c`), perluasan seed deterministik lengkap (`6fea5e4`), pengurutan `Aktif`/`Nonaktif` & periode aktif di paling atas, penyaringan serta penjagaan `Nonaktif` di jadwal, dan verifikasi menyeluruh keamanan akses akun `Nonaktif`.
 
 ## 8. Cara Menjalankan
 
