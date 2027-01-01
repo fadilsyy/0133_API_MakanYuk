@@ -317,6 +317,12 @@ const ubahJadwal = async (unameInput, hariLamaInput, tubuh = {}, query = {}) => 
     throw new AppError(404, 'Jadwal tidak ditemukan');
   }
 
+  if (jadwalLama.status !== 'Aktif') {
+    throw new AppError(400, 'Data tidak valid', {
+      uname: 'Akun Asisten atau Instruktur tidak aktif'
+    });
+  }
+
   let targetMk = {
     kode_mk: jadwalLama.kode_mk,
     nama_matakuliah: jadwalLama.nama_matakuliah

@@ -81,7 +81,7 @@ const daftarAdmin = async (q, batasDuaBelasBulan = null, koneksi = pool) => {
       ${ekspresiBolehHapus}
      FROM person
      WHERE ${kondisi.join(' AND ')}
-     ORDER BY nama ASC`,
+     ORDER BY FIELD(status, 'Aktif', 'Nonaktif') ASC, nama ASC`,
     [...parameterSelect, ...parameter]
   );
 
@@ -174,7 +174,7 @@ const daftarByPeran = async (peranDb, q, opsi = {}, koneksi = pool) => {
     `SELECT person_id, uname, nama, id_tele, status, ${ekspresiBolehHapus}
      FROM person
      WHERE ${kondisi.join(' AND ')}
-     ORDER BY nama ASC`,
+     ORDER BY FIELD(status, 'Aktif', 'Nonaktif') ASC, nama ASC`,
     [...parameterSelect, ...parameter]
   );
 

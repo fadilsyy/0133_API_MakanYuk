@@ -33,7 +33,7 @@ const SELECT_JADWAL_DASAR = `SELECT
     INNER JOIN periode_akademik pa ON pa.periode_id = pn.periode_id`;
 
 const daftarJadwal = async ({ periodeId, uname, q }, koneksi = pool) => {
-  const kondisi = ['pn.periode_id = ?'];
+  const kondisi = ['pn.periode_id = ?', "p.status = 'Aktif'"];
   const parameter = [periodeId];
 
   if (uname) {

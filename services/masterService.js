@@ -157,11 +157,13 @@ const daftarPeriode = async (qInput) => {
   ]);
   const idAktif = aktif ? aktif.periode_id : null;
 
-  return daftar.map((item) => ({
-    ...item,
-    aktif: item.periode_id === idAktif,
-    boleh_hapus: Boolean(item.boleh_hapus) && item.periode_id !== idAktif
-  }));
+  return daftar
+    .map((item) => ({
+      ...item,
+      aktif: item.periode_id === idAktif,
+      boleh_hapus: Boolean(item.boleh_hapus) && item.periode_id !== idAktif
+    }))
+    .sort((a, b) => Number(b.aktif) - Number(a.aktif));
 };
 
 const tambahPeriode = async (tubuh = {}) => {
