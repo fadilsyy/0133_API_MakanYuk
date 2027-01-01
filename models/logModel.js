@@ -26,7 +26,7 @@ const daftarLog = async ({ batasWaktu, batasMaksWaktu, q }, koneksi = pool) => {
   const parameter = [];
 
   if (batasWaktu) {
-    kondisi.push('l.waktu_kirim >= ?');
+    kondisi.push('l.waktu_kirim > ?');
     parameter.push(batasWaktu);
   }
 
