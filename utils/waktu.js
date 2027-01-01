@@ -198,6 +198,7 @@ const msMenujuJamTujuhBerikutnyaWIB = (referensi = waktuAcuan()) => {
 };
 
 module.exports = {
+  waktuAcuan,
   formatWaktuWIB,
   waktuSekarangWIB,
   tanggalHariIniWIB,

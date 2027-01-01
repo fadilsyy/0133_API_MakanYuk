@@ -1,26 +1,25 @@
 const pool = require('../../config/db');
 
 const DATA_PERANGKAT = [
-  ['rizky.pratama', 'fcm_mky_rizky_pratama_01_token_valid_2026'],
+  // Multi-device (2 token)
+  ['rizky.pratama', 'fcm_mky_rizky_pratama_01_primary_2026'],
+  ['rizky.pratama', 'fcm_mky_rizky_pratama_01_tablet_2026'],
+  ['ins.budi', 'fcm_mky_ins_budi_16_primary_2026'],
+  ['ins.budi', 'fcm_mky_ins_budi_16_tablet_2026'],
+  // 11 akun aktif dengan 1 token
   ['nadia.putri', 'fcm_mky_nadia_putri_02_token_valid_2026'],
   ['fajar.nugroho', 'fcm_mky_fajar_nugroho_03_token_valid_2026'],
   ['siti.rahma', 'fcm_mky_siti_rahma_04_token_valid_2026'],
-  ['dimas.saputra', 'fcm_mky_dimas_saputra_05_token_valid_2026'],
   ['aulia.azzahra', 'fcm_mky_aulia_azzahra_06_token_valid_2026'],
   ['bagas.wijaya', 'fcm_mky_bagas_wijaya_07_token_valid_2026'],
-  ['intan.permata', 'fcm_mky_intan_permata_08_token_valid_2026'],
-  ['rehan.hidayat', 'fcm_mky_rehan_hidayat_09_token_valid_2026'],
   ['salma.hanifah', 'fcm_mky_salma_hanifah_10_token_valid_2026'],
   ['ilham.maulana', 'fcm_mky_ilham_maulana_11_token_valid_2026'],
   ['dewi.lestari', 'fcm_mky_dewi_lestari_12_token_valid_2026'],
-  ['farhan.akbar', 'fcm_mky_farhan_akbar_13_token_valid_2026'],
   ['tiara.kusuma', 'fcm_mky_tiara_kusuma_14_token_valid_2026'],
-  ['yusuf.hakim', 'fcm_mky_yusuf_hakim_15_token_valid_2026'],
-  ['ins.budi', 'fcm_mky_ins_budi_16_token_valid_2026'],
   ['ins.rina', 'fcm_mky_ins_rina_17_token_valid_2026'],
   ['ins.agus', 'fcm_mky_ins_agus_18_token_valid_2026'],
-  ['ins.maya', 'fcm_mky_ins_maya_19_token_valid_2026'],
-  ['ins.hendra', 'fcm_mky_ins_hendra_20_token_valid_2026']
+  // 1 akun Nonaktif berjadwal dengan sisa token lama
+  ['yusuf.hakim', 'fcm_mky_yusuf_hakim_15_token_lama_2026']
 ];
 
 const seedPerangkat = async () => {

@@ -1,7 +1,6 @@
 const pool = require('../../config/db');
 
-// 52 mata kuliah kurikulum (slot placeholder TIxxx-1..TIxxx-5 disaring)
-// + 10 mata kuliah pilihan peminatan (SE & NS)
+// 50 mata kuliah: 35 wajib TI, 10 pilihan peminatan (SE & NS), dan 5 MKWU
 const DATA_MATAKULIAH = [
   // Semester 1
   ['TI101', 'Fisika dan Elektronika Teknologi Informasi'],
@@ -10,6 +9,7 @@ const DATA_MATAKULIAH = [
   ['TI104', 'Logika Teknik Pemrograman'],
   ['TI105', 'Perancangan Basis Data'],
   ['TI106', 'Rekayasa Kebutuhan'],
+  ['TI109', 'Bahasa Inggris Dasar'],
   // Semester 2
   ['TI201', 'Matematika Teknologi Informasi 2'],
   ['TI202', 'Algoritma dan Struktur Data'],
@@ -53,7 +53,13 @@ const DATA_MATAKULIAH = [
   ['TISE05', 'Pemrograman Internet of Things'],
   ['TINS03', 'Core Network'],
   ['TINS04', 'Programmable Infrastructure'],
-  ['TINS05', 'Routing Lanjut']
+  ['TINS05', 'Routing Lanjut'],
+  // Mata Kuliah Wajib Umum (MKWU)
+  ['MKWU01', 'Al-Islam dan Kemuhammadiyahan 1'],
+  ['MKWU02', 'Al-Islam dan Kemuhammadiyahan 2'],
+  ['MKWU03', 'Al-Islam dan Kemuhammadiyahan 3'],
+  ['MKWU04', 'Al-Islam dan Kemuhammadiyahan 4'],
+  ['MKWU05', 'Bahasa Indonesia dan Penulisan Ilmiah']
 ];
 
 const seedMatakuliah = async () => {
